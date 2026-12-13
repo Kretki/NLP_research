@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "name": "detector",
+  "recipe": {
+    "base": "mmBERT-small",
+    "mode": "full",
+    "pool": "mean",
+    "tokens": 192,
+    "windows": 3,
+    "prefix": ""
+  },
+  "revision": "abc32620dd4f6ab06f5fbe905dc25f310618e09f",
+  "files": {
+    "models/base/mmBERT-small/config.json": "3b0eea47c4734682370b66dbd73d655f1100387f683d7c69015f33aa1bac1be9",
+    "models/base/mmBERT-small/tokenizer_config.json": "ea349495764b24570b4560fe2e4a557e5c0a47e6bce782c2409b1d6445cf8633",
+    "models/base/mmBERT-small/special_tokens_map.json": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351",
+    "models/base/mmBERT-small/tokenizer.json": "197d4cc5406ee12cc50c8b5511f2393cc32d9db321545979ce041c1199178356",
+    "models/gpu/detector.safetensors": "5b6429805b1f219a3d095b4507570ff142521afe85fce07b4a87b1fb8deafcd8"
+  },
+  "threshold": 1.0,
+  "low_threshold": 1.664529573351838,
+  "calibration": {
+    "ru": {
+      "cut": 0.7270641326904297,
+      "scale": 1.5532047757742011,
+      "neg": 247,
+      "pos": 55
+    },
+    "default": {
+      "cut": 2.580134391784668,
+      "scale": 2.632622138564389,
+      "neg": 275,
+      "pos": 19
+    }
+  },
+  "global_cut": 0.8518775701522827,
+  "objective": 0.9127749750404414,
+  "epoch": 2,
+  "trial": "rank3",
+  "selection": {
+    "val": 0.2,
+    "long_val": 0.2,
+    "web_dev": 0.15,
+    "ru_dev": 0.25,
+    "en_dev": 0.2
+  },
+  "data_hash": "6cf4f1162173d26ab9bcdedff1024f29761930b0a92c107591a4ab41761e6d95",
+  "settings_hash": "07327e0daf7863880ef92811316c01d0509736a455d1bcf619362161f371f043"
+}

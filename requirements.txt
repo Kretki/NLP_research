@@ -1,0 +1,5 @@
+-r requirements-classic.txt
+-r requirements-torch.txt
+pyarrow==25.0.1
+pandas==3.0.6
+lxml==6.1.3

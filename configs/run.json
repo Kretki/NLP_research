@@ -1,0 +1,1 @@
+{"seed":1731,"batch":16,"n_groups":{"train":[108,42],"val":[24,10],"test":[24,10]},"web":{"web_dev":60,"web_test":120},"cc_limit":16000,"windows":3,"width":1100}

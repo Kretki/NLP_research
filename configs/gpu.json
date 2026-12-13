@@ -1,0 +1,10 @@
+{
+  "seed": 1731, "tokens": 192, "windows": 3, "batch": 16, "accumulation": 2,
+  "epochs": 4, "patience": 2, "lr": 0.00002, "head_lr": 0.001, "lora_lr": 0.0003,
+  "selection": {"val": 0.4, "long_val": 0.3, "web_dev": 0.3},
+  "encoders": {
+    "mmBERT-small": "abc32620dd4f6ab06f5fbe905dc25f310618e09f",
+    "mmBERT-base": "c5955035435e2bf121cde7f3c8863ef52ff35d82",
+    "multilingual-e5-base": "d128750597153bb5987e10b1c3493a34e5a4502a"
+  }
+}

@@ -1,0 +1,195 @@
+[
+  {
+    "url": "https://huggingface.co/jhu-clsp/mmBERT-small",
+    "revision": "abc32620dd4f6ab06f5fbe905dc25f310618e09f",
+    "license": "MIT",
+    "files": {
+      "models/base/mmBERT-small/config.json": {
+        "bytes": 1187,
+        "sha256": "3b0eea47c4734682370b66dbd73d655f1100387f683d7c69015f33aa1bac1be9"
+      },
+      "models/base/mmBERT-small/pytorch_model.bin": {
+        "bytes": 563633326,
+        "sha256": "be7c9ce2af947fb5bb17a3bc919552f898c5ef4164bf0a7190cf25a0f98f85b6"
+      },
+      "models/base/mmBERT-small/special_tokens_map.json": {
+        "bytes": 636,
+        "sha256": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351"
+      },
+      "models/base/mmBERT-small/tokenizer.json": {
+        "bytes": 17525329,
+        "sha256": "197d4cc5406ee12cc50c8b5511f2393cc32d9db321545979ce041c1199178356"
+      },
+      "models/base/mmBERT-small/tokenizer_config.json": {
+        "bytes": 46440,
+        "sha256": "ea349495764b24570b4560fe2e4a557e5c0a47e6bce782c2409b1d6445cf8633"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/jhu-clsp/mmBERT-base",
+    "revision": "c5955035435e2bf121cde7f3c8863ef52ff35d82",
+    "license": "MIT",
+    "files": {
+      "models/base/mmBERT-base/config.json": {
+        "bytes": 1188,
+        "sha256": "47b40fd2e1df8299426dd5f4bb18c28f028cfafcb51b73645f83e596d187eb37"
+      },
+      "models/base/mmBERT-base/pytorch_model.bin": {
+        "bytes": 1231188142,
+        "sha256": "8ea64ec1ea4eb8fca0fc14b69a2ae571de6bfbc25fd214bb932dd4aba6a3a04e"
+      },
+      "models/base/mmBERT-base/special_tokens_map.json": {
+        "bytes": 636,
+        "sha256": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351"
+      },
+      "models/base/mmBERT-base/tokenizer.json": {
+        "bytes": 17525329,
+        "sha256": "197d4cc5406ee12cc50c8b5511f2393cc32d9db321545979ce041c1199178356"
+      },
+      "models/base/mmBERT-base/tokenizer_config.json": {
+        "bytes": 46440,
+        "sha256": "1d2f82c1341a79748e00efe82e67690f99d00b3c2a894f2b23128fd9d3519da3"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/intfloat/multilingual-e5-base",
+    "revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+    "license": "MIT",
+    "files": {
+      "models/base/multilingual-e5-base/config.json": {
+        "bytes": 694,
+        "sha256": "9dab198f24c8c0879e481cf7822005d5ecbceedbacb390ffafa594e28d31bac4"
+      },
+      "models/base/multilingual-e5-base/model.safetensors": {
+        "bytes": 1112201288,
+        "sha256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7"
+      },
+      "models/base/multilingual-e5-base/special_tokens_map.json": {
+        "bytes": 280,
+        "sha256": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+      },
+      "models/base/multilingual-e5-base/tokenizer.json": {
+        "bytes": 17082660,
+        "sha256": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"
+      },
+      "models/base/multilingual-e5-base/tokenizer_config.json": {
+        "bytes": 418,
+        "sha256": "efb5c0d09722e5fe59a462cd2a9976ee216d55b037597d997cd3fe833216da15"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/Qwen/Qwen3-4B",
+    "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+    "license": "Apache-2.0",
+    "files": {
+      "models/base/Qwen3-4B/config.json": {
+        "bytes": 726,
+        "sha256": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a"
+      },
+      "models/base/Qwen3-4B/generation_config.json": {
+        "bytes": 239,
+        "sha256": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"
+      },
+      "models/base/Qwen3-4B/model-00001-of-00003.safetensors": {
+        "bytes": 3957900840,
+        "sha256": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223"
+      },
+      "models/base/Qwen3-4B/model-00002-of-00003.safetensors": {
+        "bytes": 3987450520,
+        "sha256": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5"
+      },
+      "models/base/Qwen3-4B/model-00003-of-00003.safetensors": {
+        "bytes": 99630640,
+        "sha256": "e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1"
+      },
+      "models/base/Qwen3-4B/model.safetensors.index.json": {
+        "bytes": 32819,
+        "sha256": "6dc0981b8829fead746441f68f38f24c5ca4a3a66351f652c26c6df0efc43ab2"
+      },
+      "models/base/Qwen3-4B/tokenizer.json": {
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "models/base/Qwen3-4B/tokenizer_config.json": {
+        "bytes": 9732,
+        "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"
+      },
+      "models/base/Qwen3-4B/vocab.json": {
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/microsoft/Phi-4-mini-instruct",
+    "revision": "cfbefacb99257ffa30c83adab238a50856ac3083",
+    "license": "MIT",
+    "files": {
+      "models/base/Phi-4-mini-instruct/added_tokens.json": {
+        "bytes": 249,
+        "sha256": "d4f2aceb0f20b71dd1f4bcc7e052e4412946bf281840b8f83d39f259571af486"
+      },
+      "models/base/Phi-4-mini-instruct/config.json": {
+        "bytes": 2504,
+        "sha256": "ac65d86061d3d0d704ee2511fd0eb8713ef19eb6eedba17c3080a4165d5b933b"
+      },
+      "models/base/Phi-4-mini-instruct/generation_config.json": {
+        "bytes": 168,
+        "sha256": "3e3f48753753f92d2b958679151861d4fd7bf26e4dfc41fd47056116c4914dcd"
+      },
+      "models/base/Phi-4-mini-instruct/model-00001-of-00002.safetensors": {
+        "bytes": 4903637712,
+        "sha256": "bc703090b63eda16f639fa4de7ac54635c23105ab1da2f6ec4d3403151d38ee6"
+      },
+      "models/base/Phi-4-mini-instruct/model-00002-of-00002.safetensors": {
+        "bytes": 2768428504,
+        "sha256": "7ff79b9d2d31076bac2663393451f6530f4fc8ca49b09002116c92c373dba983"
+      },
+      "models/base/Phi-4-mini-instruct/model.safetensors.index.json": {
+        "bytes": 16273,
+        "sha256": "613a98d5e5716ca96fa75931abedc9c5a5d95f488ce4d62df71e639fe3ac6c59"
+      },
+      "models/base/Phi-4-mini-instruct/special_tokens_map.json": {
+        "bytes": 587,
+        "sha256": "aff38493227d813e29fcf8406e8e90062f1f031aa47d589325e9c31d89ac7cc3"
+      },
+      "models/base/Phi-4-mini-instruct/tokenizer.json": {
+        "bytes": 15524095,
+        "sha256": "382cc235b56c725945e149cc25f191da667c836655efd0857b004320e90e91ea"
+      },
+      "models/base/Phi-4-mini-instruct/tokenizer_config.json": {
+        "bytes": 2932,
+        "sha256": "9c9b6bc0c94d95f69f826c41069a3e8b387ac3ced89601d201886e99240ac9db"
+      },
+      "models/base/Phi-4-mini-instruct/vocab.json": {
+        "bytes": 3910310,
+        "sha256": "6cb65a857824fa6615bb1782d95d882617a8bbce1da0317118586b36f39e98bd"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/datasets/toloka/beemo",
+    "revision": "9c014107fe9b85c4c784c1ce3a43b0b7b0a6d162",
+    "license": "CC BY-NC 4.0 for No Robots; generator terms; expert edits MIT subject to those terms",
+    "files": {
+      "data/raw/beemo/data/train-00000-of-00001.parquet": {
+        "bytes": 8345056,
+        "sha256": "5df88f7941e873db3c6e2be4e4085db50fa824f7fc626685f0e317e935a188db"
+      }
+    }
+  },
+  {
+    "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2",
+    "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+    "license": "ODC-By",
+    "files": {
+      "data/raw/fw2/data/rus_Cyrl/test/000_00000.parquet": {
+        "bytes": 104147671,
+        "sha256": "b26be652265af931e203a7e8a40d249217b672b78a40243b144b0f447a674178"
+      }
+    }
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "source": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/rus_Cyrl/train/000_00000.parquet",
+    "groups": [
+      180,
+      188
+    ],
+    "file": "data/raw/detector/ru-180.jsonl",
+    "sha256": "f46e8e213c0c2ffcad2ad09afa43a3eb93e1c382220305c98aeb10a2c7e44f16"
+  },
+  {
+    "source": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/rus_Cyrl/train/000_00000.parquet",
+    "groups": [
+      660,
+      668
+    ],
+    "file": "data/raw/detector/ru-660.jsonl",
+    "sha256": "fa4c8b40574f2420ca5ab4d2b455e772d8cf54d4bb409962ef2c02d139c27d73"
+  },
+  {
+    "source": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/rus_Cyrl/train/000_00000.parquet",
+    "groups": [
+      150,
+      158
+    ],
+    "file": "data/raw/detector/ru-150.jsonl",
+    "sha256": "79e1d6b5528afc4b19579967aaccf5e187a2fdf32e9dc033b8f29d45ef949cdc"
+  },
+  {
+    "source": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/rus_Cyrl/train/000_00000.parquet",
+    "groups": [
+      240,
+      248
+    ],
+    "file": "data/raw/detector/ru-240.jsonl",
+    "sha256": "da32218ca529a155754bbf66ece9dcb30cd92a45c8ff6f28045da1a5900e6c5f"
+  }
+]

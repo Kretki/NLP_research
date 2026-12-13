@@ -1,0 +1,51 @@
+{
+  "dataset": "data/processed/dataset.jsonl",
+  "rows": 3317,
+  "classes": {
+    "train": {
+      "human": 630,
+      "llm": 846
+    },
+    "validation": {
+      "human": 209,
+      "llm": 221
+    },
+    "calibration": {
+      "human": 522,
+      "llm": 74
+    },
+    "test": {
+      "human": 660,
+      "llm": 155
+    }
+  },
+  "sha256": "e8fa424f4b8bc7b0cb93f217648017ca24206e5c291bfe54b0edee7a780f09a3",
+  "overlap_public": {
+    "text": 0,
+    "url": 0,
+    "domain": 239
+  },
+  "weights": {
+    "models/base/mmBERT-small/config.json": "3b0eea47c4734682370b66dbd73d655f1100387f683d7c69015f33aa1bac1be9",
+    "models/base/mmBERT-small/tokenizer_config.json": "ea349495764b24570b4560fe2e4a557e5c0a47e6bce782c2409b1d6445cf8633",
+    "models/base/mmBERT-small/special_tokens_map.json": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351",
+    "models/base/mmBERT-small/tokenizer.json": "197d4cc5406ee12cc50c8b5511f2393cc32d9db321545979ce041c1199178356",
+    "models/gpu/detector.safetensors": "5b6429805b1f219a3d095b4507570ff142521afe85fce07b4a87b1fb8deafcd8"
+  },
+  "freeze": "f521aa5b3aa1ce76dc75404b7a9048488fff08a2e24e600b54b2f5fbbea54803",
+  "cc": {
+    "columns": [
+      "year",
+      "lang",
+      "domain",
+      "n_docs",
+      "raw_share",
+      "corrected_share",
+      "ci_low",
+      "ci_high"
+    ],
+    "rows": 330,
+    "documents": 7680,
+    "sha256": "2a8e58565d3fa74d0afec09d2b79e5bd9c17f6b52b4a310869eba80adfaa6497"
+  }
+}

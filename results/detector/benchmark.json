@@ -1,0 +1,52 @@
+{
+  "runs": [
+    {
+      "elapsed_s": 14.968978897999477,
+      "profile": {
+        "model": "detector",
+        "torch": "2.14.1+cu132",
+        "cuda": "13.2",
+        "device": "NVIDIA GeForce RTX 5070 Ti",
+        "vram_mib": 803.65087890625,
+        "reserved_mib": 1220.0,
+        "load_s": 5.485468727001717,
+        "tokenization_s": 1.15094650501851,
+        "forward_s": 6.340387214004295,
+        "tokens": 705063,
+        "windows": 5013,
+        "tokens_s": 111201.8834500669
+      },
+      "docs_s": 200.41447185157924,
+      "peak_mib": 2668.58984375,
+      "sha256": "73c4493501f928a1aff3b1117cee0c0b522db008e330db41ac5d6b68eaa740d8"
+    },
+    {
+      "elapsed_s": 14.433210017999954,
+      "profile": {
+        "model": "detector",
+        "torch": "2.14.1+cu132",
+        "cuda": "13.2",
+        "device": "NVIDIA GeForce RTX 5070 Ti",
+        "vram_mib": 803.65087890625,
+        "reserved_mib": 1220.0,
+        "load_s": 5.097175455000979,
+        "tokenization_s": 1.1393023329947027,
+        "forward_s": 6.240255084983801,
+        "tokens": 705063,
+        "windows": 5013,
+        "tokens_s": 112986.24661940888
+      },
+      "docs_s": 207.8539698555372,
+      "peak_mib": 2668.76953125,
+      "sha256": "73c4493501f928a1aff3b1117cee0c0b522db008e330db41ac5d6b68eaa740d8"
+    }
+  ],
+  "docs": 3000,
+  "chars": 5470843,
+  "max_chars": 650000,
+  "median_chars": 647.5,
+  "max_delta": 0.0,
+  "changed": 0,
+  "device": "cuda",
+  "input_sha256": "653d320db3517bd1e21698a9650b37bd6fe267d6270ce6a3fc5f583f6c19e85a"
+}

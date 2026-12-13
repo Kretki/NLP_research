@@ -1,0 +1,8 @@
+{
+ "seed": 2721, "counts": {
+  "ru":{"train":192,"dev":64,"cal":64,"test":128,"cal_human":192,"test_human":256},
+  "en":{"train":128,"dev":32,"cal":32,"test":128,"cal_human":256,"test_human":256}},
+ "weights":{"val":0.2,"long_val":0.2,"web_dev":0.15,"ru_dev":0.25,"en_dev":0.2},
+ "max_calibration_fpr":0.035,
+ "batch":32,"epochs":4,"learning_rate":0.00002,"head_lr":0.001,"rank_weight":0.5
+}
