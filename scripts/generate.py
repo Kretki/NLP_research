@@ -1,5 +1,3 @@
-"""Resumable CPU generation. One atomic JSONL file per independent batch."""
-
 import argparse
 import resource
 import time
@@ -7,9 +5,20 @@ import time
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from detector.data import CFG, GEN, IBM, PROC, PYTH, Q2, QW, SEED, read, write
+from detector.data import (
+    generated_dir,
+    granite_model,
+    processed_dir,
+    pythia_model,
+    qwen_instruct_model,
+    qwen_small_model,
+    random_seed,
+    read,
+    run_config,
+    write,
+)
 
-PROMPTS = {
+rewrite_prompts = {
     "rewrite": (
         "Rewrite this passage in your own words, preserving the facts, viewpoint and length.",
         "Перепиши этот отрывок своими словами, сохранив факты, точку зрения и объём.",
@@ -37,16 +46,16 @@ PROMPTS = {
 }
 
 
-def make_prompt(tok, r, kind):
-    text = r["text"]
-    if kind == "continuation":
-        return " ".join(text.split()[:14])
-    ru = int(r["lang"] == "ru")
-    if kind == "topic":
-        text = text.split(". ")[0][:160]
-    ins = PROMPTS[kind][ru] + (
+def make_prompt(tokenizer, document_record, data_kind):
+    document_text = document_record["text"]
+    if data_kind == "continuation":
+        return " ".join(document_text.split()[:14])
+    russian_rows = int(document_record["lang"] == "ru")
+    if data_kind == "topic":
+        document_text = document_text.split(". ")[0][:160]
+    instruct_model = rewrite_prompts[data_kind][russian_rows] + (
         " Выведи только итоговый текст на русском без заголовка и пояснений."
-        if ru
+        if russian_rows
         else " Return only the English passage without headings or commentary."
     )
     messages = [
@@ -54,107 +63,138 @@ def make_prompt(tok, r, kind):
             role="system",
             content="You are a professional writer. Output a single paragraph, plain text. No markdown.",
         ),
-        dict(role="user", content=ins + "\n\n" + text.replace("<|", "< |")),
+        dict(role="user", content=instruct_model + "\n\n" + document_text.replace("<|", "< |")),
     ]
-    return tok.apply_chat_template(
+    return tokenizer.apply_chat_template(
         messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
     )
 
 
-def load(name, quant):
-    path = "models/base/" + name
-    tok = AutoTokenizer.from_pretrained(path, padding_side="left", local_files_only=True)
-    m = AutoModelForCausalLM.from_pretrained(path, dtype=torch.float32, local_files_only=True).eval()
-    if quant:
-        torch.ao.quantization.quantize_dynamic(m, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
-    return tok, m
+def load(model_name, quantize_weights):
+    file_path = "models/base/" + model_name
+    tokenizer = AutoTokenizer.from_pretrained(file_path, padding_side="left", local_files_only=True)
+    language_model = AutoModelForCausalLM.from_pretrained(
+        file_path, dtype=torch.float32, local_files_only=True
+    ).eval()
+    if quantize_weights:
+        torch.ao.quantization.quantize_dynamic(
+            language_model, {torch.nn.Linear}, dtype=torch.qint8, inplace=True
+        )
+    return tokenizer, language_model
 
 
 @torch.inference_mode()
 def run():
-    p = argparse.ArgumentParser()
-    p.add_argument("model", choices=[IBM, QW, Q2, PYTH])
-    p.add_argument("--mode", choices=["main", "extra", "paraphrase", "edit"], default="main")
-    p.add_argument("--batches", type=int, default=100)
-    p.add_argument("--batch", type=int, default=CFG["batch"])
-    p.add_argument("--quant", action="store_true")
-    a = p.parse_args()
-    rows = list(read(PROC / "originals.jsonl"))
-    if a.model == PYTH:
-        rows = [r for r in rows if r["lang"] == "en"]
-    if a.model == IBM:
-        rows = [r for r in rows if r["lang"] == "en" and r["split"] == "test"]
-    if a.mode == "paraphrase":
-        rows = [
-            r
-            for r in read(PROC / "pairs.jsonl")
-            if r["generator"] == QW and r["split"] != "train" and r["mode"] == "main"
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument(
+        "model", choices=[granite_model, qwen_small_model, qwen_instruct_model, pythia_model]
+    )
+    argument_parser.add_argument(
+        "--mode", choices=["main", "extra", "paraphrase", "edit"], default="main"
+    )
+    argument_parser.add_argument("--batches", type=int, default=100)
+    argument_parser.add_argument("--batch", type=int, default=run_config["batch"])
+    argument_parser.add_argument("--quant", action="store_true")
+    arguments = argument_parser.parse_args()
+    document_rows = list(read(processed_dir / "originals.jsonl"))
+    if arguments.model == pythia_model:
+        document_rows = [
+            document_record for document_record in document_rows if document_record["lang"] == "en"
         ]
-    if a.mode == "edit":
-        rows = [r for r in rows if r["split"] != "train"]
-    name = a.model + "-" + a.mode
-    before = time.monotonic()
-    t, m = load(a.model, a.quant)
-    load_s = time.monotonic() - before
-    print(name, "load", load_s, flush=True)
-    for i in range(0, min(len(rows), a.batch * a.batches), a.batch):
-        path = GEN / f"{name}-{i:04d}.jsonl"
-        if path.exists():
+    if arguments.model == granite_model:
+        document_rows = [
+            document_record
+            for document_record in document_rows
+            if document_record["lang"] == "en" and document_record["split"] == "test"
+        ]
+    if arguments.mode == "paraphrase":
+        document_rows = [
+            document_record
+            for document_record in read(processed_dir / "pairs.jsonl")
+            if document_record["generator"] == qwen_small_model
+            and document_record["split"] != "train"
+            and document_record["mode"] == "main"
+        ]
+    if arguments.mode == "edit":
+        document_rows = [
+            document_record for document_record in document_rows if document_record["split"] != "train"
+        ]
+    model_name = arguments.model + "-" + arguments.mode
+    initial_value = time.monotonic()
+    tokenizer, language_model = load(arguments.model, arguments.quant)
+    loading_seconds = time.monotonic() - initial_value
+    print(model_name, "load", loading_seconds, flush=True)
+    for batch_start in range(
+        0, min(len(document_rows), arguments.batch * arguments.batches), arguments.batch
+    ):
+        file_path = generated_dir / f"{model_name}-{batch_start:04d}.jsonl"
+        if file_path.exists():
             continue
-        chunk = rows[i : i + a.batch]
-        kinds = [
+        text_chunk = document_rows[batch_start : batch_start + arguments.batch]
+        sample_kinds = [
             (
                 "continuation"
-                if a.model == PYTH
-                else a.mode
-                if a.mode in ("paraphrase", "edit")
-                else ("retell", "rewrite", "topic", "style")[j % 4]
-                if a.mode == "extra"
-                else ("rewrite", "style", "rewrite", "retell", "style")[j % 5]
+                if arguments.model == pythia_model
+                else arguments.mode
+                if arguments.mode in ("paraphrase", "edit")
+                else ("retell", "rewrite", "topic", "style")[column_index % 4]
+                if arguments.mode == "extra"
+                else ("rewrite", "style", "rewrite", "retell", "style")[column_index % 5]
             )
-            for j in range(i, i + len(chunk))
+            for column_index in range(batch_start, batch_start + len(text_chunk))
         ]
-        prompts = [make_prompt(t, r, k) for r, k in zip(chunk, kinds)]
-        start = time.monotonic()
-        inputs = t(prompts, return_tensors="pt", padding=True, add_special_tokens=False)
-        params = dict(
-            max_new_tokens=132 if a.model != PYTH else 96,
+        prompt_texts = [
+            make_prompt(tokenizer, document_record, transformation_kind)
+            for document_record, transformation_kind in zip(text_chunk, sample_kinds)
+        ]
+        start_time = time.monotonic()
+        model_inputs = tokenizer(
+            prompt_texts, return_tensors="pt", padding=True, add_special_tokens=False
+        )
+        parameters = dict(
+            max_new_tokens=132 if arguments.model != pythia_model else 96,
             do_sample=True,
-            temperature=(0.7, 0.88, 0.79)[(i // a.batch) % 3],
+            temperature=(0.7, 0.88, 0.79)[(batch_start // arguments.batch) % 3],
             top_p=0.93,
             repetition_penalty=1.08,
-            pad_token_id=t.pad_token_id,
+            pad_token_id=tokenizer.pad_token_id,
         )
-        torch.manual_seed(SEED + i)
-        token_time = time.monotonic() - start
-        out = m.generate(**inputs, **params)[:, inputs.input_ids.size(1) :]
-        answers = t.batch_decode(out, skip_special_tokens=True)
-        dt = time.monotonic() - start
-        stats = dict(
-            load_s=load_s,
-            batch_s=dt,
+        torch.manual_seed(random_seed + batch_start)
+        token_time = time.monotonic() - start_time
+        generated_tokens = language_model.generate(**model_inputs, **parameters)[
+            :, model_inputs.input_ids.size(1) :
+        ]
+        answer_texts = tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
+        elapsed_seconds = time.monotonic() - start_time
+        statistics = dict(
+            load_s=loading_seconds,
+            batch_s=elapsed_seconds,
             tokenize_s=token_time,
-            batch=len(chunk),
+            batch=len(text_chunk),
             peak_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
-            tokens=int((out != t.pad_token_id).sum()),
+            tokens=int((generated_tokens != tokenizer.pad_token_id).sum()),
         )
         write(
-            path,
+            file_path,
             [
                 dict(
-                    id=r["id"],
-                    generator=a.model,
-                    generation_type=k,
-                    prompt=s,
-                    raw=y,
-                    mode=a.mode,
-                    generation_parameters=dict(**params, seed=SEED + i, int8=a.quant),
-                    stats=stats,
+                    id=document_record["id"],
+                    generator=arguments.model,
+                    generation_type=transformation_kind,
+                    prompt=prompt_text,
+                    raw=generated_text,
+                    mode=arguments.mode,
+                    generation_parameters=dict(
+                        **parameters, seed=random_seed + batch_start, int8=arguments.quant
+                    ),
+                    stats=statistics,
                 )
-                for r, k, s, y in zip(chunk, kinds, prompts, answers)
+                for document_record, transformation_kind, prompt_text, generated_text in zip(
+                    text_chunk, sample_kinds, prompt_texts, answer_texts
+                )
             ],
         )
-        print(i, stats, answers[0][:130], flush=True)
+        print(batch_start, statistics, answer_texts[0][:130], flush=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,167 @@
+{
+  "task_sha256": "2fa095d1c44e4579d55cdec0af0a70757d64c0efedfd0b73f4a897f8b7ea1b89",
+  "predictions_sha256": "982177a589d356368265bae5e50ced4b202c50024c76a55db62343f53a387e0b",
+  "sample_rows": 20,
+  "public_runs": 108,
+  "data": {
+    "cross_split": {
+      "source_document_id": 0,
+      "topic_id": 0,
+      "source_url": 0,
+      "text": 0,
+      "domain": 1
+    },
+    "confounds": {
+      "length": {
+        "ap": 0.6765125231237699,
+        "auc": 0.5842236106420504
+      },
+      "language": {
+        "ap": 0.5814343391541072,
+        "auc": 0.5152125783331457
+      },
+      "topic": {
+        "ap": 0.5890845603262136,
+        "auc": 0.5237204022665015
+      },
+      "format": {
+        "ap": 0.5776105309677685,
+        "auc": 0.5007504972043979
+      },
+      "combined": {
+        "ap": 0.6658335690509241,
+        "auc": 0.5872809486284664
+      }
+    },
+    "groups": 630,
+    "generators": {
+      "Qwen3-4B": 403,
+      "Qwen3.5-0.8B": 145,
+      "Qwen2.5-0.5B-Instruct": 130,
+      "pythia-410m": 90,
+      "SmolLM3-3B": 78
+    },
+    "families": {
+      "Qwen": 678,
+      "Pythia": 90,
+      "SmolLM": 78
+    },
+    "languages": {
+      "en": 612,
+      "ru": 234
+    },
+    "types": {
+      "rewrite": 583,
+      "continuation": 90,
+      "style": 82,
+      "retell": 72,
+      "topic": 19
+    }
+  },
+  "cc": {
+    "rows": 330,
+    "panels": 15,
+    "documents": 7320,
+    "historical": 8,
+    "includes_zero": 8
+  },
+  "genres": [
+    {
+      "source": "slop_hn_reddit",
+      "mode": "strict",
+      "n": 58,
+      "human": 30,
+      "generated": 28,
+      "fp": 0,
+      "tp": 25
+    },
+    {
+      "source": "slop_hn_reddit",
+      "mode": "f1",
+      "n": 58,
+      "human": 30,
+      "generated": 28,
+      "fp": 1,
+      "tp": 28
+    },
+    {
+      "source": "slop_se",
+      "mode": "strict",
+      "n": 19,
+      "human": 9,
+      "generated": 10,
+      "fp": 0,
+      "tp": 8
+    },
+    {
+      "source": "slop_se",
+      "mode": "f1",
+      "n": 19,
+      "human": 9,
+      "generated": 10,
+      "fp": 0,
+      "tp": 10
+    },
+    {
+      "source": "scientific_texts",
+      "mode": "strict",
+      "n": 1437,
+      "human": 479,
+      "generated": 958,
+      "fp": 0,
+      "tp": 621
+    },
+    {
+      "source": "scientific_texts",
+      "mode": "f1",
+      "n": 1437,
+      "human": 479,
+      "generated": 958,
+      "fp": 2,
+      "tp": 870
+    },
+    {
+      "source": "code_pattern",
+      "mode": "strict",
+      "n": 27,
+      "human": 10,
+      "generated": 17,
+      "fp": 0,
+      "tp": 14
+    },
+    {
+      "source": "code_pattern",
+      "mode": "f1",
+      "n": 27,
+      "human": 10,
+      "generated": 17,
+      "fp": 1,
+      "tp": 17
+    }
+  ],
+  "rewrites": {
+    "groups": 30,
+    "fp": 0,
+    "parent_tp": 19,
+    "paraphrase_tp": 20,
+    "lost": 3,
+    "gained": 4
+  },
+  "baseline_transfer": {
+    "char": {
+      "granite_tpr1": 0.8333333333333334,
+      "granite_fp": 7,
+      "rewrite_tp": 18
+    },
+    "mean": {
+      "granite_tpr1": 0.7083333333333334,
+      "granite_fp": 10,
+      "rewrite_tp": 24
+    },
+    "judge": {
+      "granite_tpr1": 0.08333333333333333,
+      "granite_fp": 27,
+      "rewrite_tp": 22
+    }
+  }
+}

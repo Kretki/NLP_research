@@ -10,16 +10,18 @@ from pathlib import Path
 
 import numpy as np
 
-from detector.data import PROC, RAW, read, write
+from detector.data import processed_dir, raw_data_dir, read, write
 
 
 def build():
-    docs = []
-    for r in read(PROC / "pairs.jsonl"):
-        docs.append(dict(id=r["id"], text=r["text"]))
-    for i, r in enumerate(islice(read(next(RAW.glob("c4-validation*gz"))), 2996 - len(docs))):
-        docs.append(dict(id=f"archive-{i}", text=r["text"][:650000]))
-    docs.extend(
+    documents = []
+    for document_record in read(processed_dir / "pairs.jsonl"):
+        documents.append(dict(id=document_record["id"], text=document_record["text"]))
+    for row_index, document_record in enumerate(
+        islice(read(next(raw_data_dir.glob("c4-validation*gz"))), 2996 - len(documents))
+    ):
+        documents.append(dict(id=f"archive-{row_index}", text=document_record["text"][:650000]))
+    documents.extend(
         [
             dict(id="empty", text=""),
             dict(id="one", text="ñ"),
@@ -27,74 +29,99 @@ def build():
             dict(id="long", text=("Русский и English. 天気は晴れ。 " * 35000)[:650000]),
         ]
     )
-    assert len({x["id"] for x in docs}) == 3000 and len(docs[-1]["text"]) == 650000
-    return docs
+    assert (
+        len({sample_record["id"] for sample_record in documents}) == 3000
+        and len(documents[-1]["text"]) == 650000
+    )
+    return documents
 
 
-def main(device="cuda"):
-    cli = "predict.py"
-    folder = Path("results/detector")
-    folder.mkdir(exist_ok=True, parents=True)
-    docs = build()
-    inp = Path("data/cache/bench.jsonl")
-    write(inp, docs)
-    stats = []
+def main(compute_device="cuda"):
+    cli_path = "predict.py"
+    directory_path = Path("results/detector")
+    directory_path.mkdir(exist_ok=True, parents=True)
+    documents = build()
+    input_path = Path("data/cache/bench.jsonl")
+    write(input_path, documents)
+    statistics = []
     predictions = []
-    for i in range(2):
-        out = folder / f"bench{i}.csv"
-        metrics = folder / f"profile{i}.json"
-        opts = ["--device", device] + ["--profile", str(metrics)]
-        start = time.perf_counter()
-        proc = subprocess.Popen([sys.executable, cli, "--input", str(inp), "--output", str(out), *opts])
-        pid, status, usage = os.wait4(proc.pid, 0)
-        proc.returncode = os.waitstatus_to_exitcode(status)
-        if proc.returncode:
-            raise RuntimeError("Prediction failed")
-        dt = time.perf_counter() - start
-        with out.open(encoding="utf8") as f:
-            rd = csv.DictReader(f)
-            assert rd.fieldnames == ["id", "score", "pred"]
-            rows = list(rd)
-        assert [x["id"] for x in rows] == [x["id"] for x in docs]
-        scores = np.array([float(x["score"]) for x in rows])
-        labels = np.array([int(x["pred"]) for x in rows])
-        assert np.isfinite(scores).all() and set(labels) <= {0, 1}
-        profile = json.loads(metrics.read_text())
-        assert np.array_equal(
-            labels,
-            scores >= json.loads(Path("models/detector/selected.json").read_text())["threshold"],
+    for row_index in range(2):
+        output_path = directory_path / f"bench{row_index}.csv"
+        metric_values = directory_path / f"profile{row_index}.json"
+        options_list = ["--model", "control", "--device", compute_device] + [
+            "--profile",
+            str(metric_values),
+        ]
+        start_time = time.perf_counter()
+        child_process = subprocess.Popen(
+            [
+                sys.executable,
+                cli_path,
+                "--input",
+                str(input_path),
+                "--output",
+                str(output_path),
+                *options_list,
+            ]
         )
-        predictions.append((scores, labels))
-        stats.append(
+        process_id, exit_status, resource_usage = os.wait4(child_process.pid, 0)
+        child_process.returncode = os.waitstatus_to_exitcode(exit_status)
+        if child_process.returncode:
+            raise RuntimeError("Не удалось получить прогнозы.")
+        elapsed_seconds = time.perf_counter() - start_time
+        with output_path.open(encoding="utf8") as input_stream:
+            csv_reader = csv.DictReader(input_stream)
+            assert csv_reader.fieldnames == ["id", "score", "pred"]
+            document_rows = list(csv_reader)
+        assert [document_record["id"] for document_record in document_rows] == [
+            document_record["id"] for document_record in documents
+        ]
+        prediction_scores = np.array(
+            [float(document_record["score"]) for document_record in document_rows]
+        )
+        class_labels = np.array([int(document_record["pred"]) for document_record in document_rows])
+        assert np.isfinite(prediction_scores).all() and set(class_labels) <= {0, 1}
+        run_profile = json.loads(metric_values.read_text())
+        assert np.array_equal(
+            class_labels,
+            prediction_scores
+            >= json.loads(Path("models/detector/selected.json").read_text())["threshold"],
+        )
+        predictions.append((prediction_scores, class_labels))
+        statistics.append(
             dict(
-                elapsed_s=dt,
-                profile=profile,
-                docs_s=len(docs) / dt,
-                peak_mib=usage.ru_maxrss / 1024,
-                sha256=hashlib.sha256(out.read_bytes()).hexdigest(),
+                elapsed_s=elapsed_seconds,
+                profile=run_profile,
+                docs_s=len(documents) / elapsed_seconds,
+                peak_mib=resource_usage.ru_maxrss / 1024,
+                sha256=hashlib.sha256(output_path.read_bytes()).hexdigest(),
             )
         )
-    delta = float(np.max(abs(predictions[0][0] - predictions[1][0])))
-    changed = int(sum(predictions[0][1] != predictions[1][1]))
-    report = dict(
-        runs=stats,
-        docs=len(docs),
-        chars=sum(len(r["text"]) for r in docs),
-        max_chars=max(len(x["text"]) for x in docs),
-        median_chars=float(np.median([len(x["text"]) for x in docs])),
-        max_delta=delta,
-        changed=changed,
-        device=device,
-        input_sha256=hashlib.sha256(inp.read_bytes()).hexdigest(),
+    score_delta = float(np.max(abs(predictions[0][0] - predictions[1][0])))
+    changed_count = int(sum(predictions[0][1] != predictions[1][1]))
+    report_data = dict(
+        runs=statistics,
+        docs=len(documents),
+        chars=sum(len(document_record["text"]) for document_record in documents),
+        max_chars=max(len(document_record["text"]) for document_record in documents),
+        median_chars=float(np.median([len(document_record["text"]) for document_record in documents])),
+        max_delta=score_delta,
+        changed=changed_count,
+        device=compute_device,
+        input_sha256=hashlib.sha256(input_path.read_bytes()).hexdigest(),
     )
-    (folder / "benchmark.json").write_text(json.dumps(report, indent=2))
-    print(report)
-    assert delta <= 1e-3 and changed == 0 and max(x["elapsed_s"] for x in stats) < 1800
+    (directory_path / "benchmark.json").write_text(json.dumps(report_data, indent=2))
+    print(report_data)
+    assert (
+        score_delta <= 1e-3
+        and changed_count == 0
+        and max(run_profile["elapsed_s"] for run_profile in statistics) < 1800
+    )
 
 
 if __name__ == "__main__":
     import argparse
 
-    p = argparse.ArgumentParser()
-    p.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
-    main(p.parse_args().device)
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    main(argument_parser.parse_args().device)

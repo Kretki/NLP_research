@@ -1,38 +1,45 @@
-"""Try to reconstruct the manually selected article segments. Fail closed on page drift."""
+"""Восстановление ранее проверенных фрагментов."""
 
 import re
 
-from detector.data import RAW, norm, read, sha, write
+from detector.data import norm, raw_data_dir, read, sha, write
 from detector.web import dom, fetch, strip_disclosures
 
 
-def restore(manifest, markup):
-    root = dom.fromstring(markup, parser=dom.HTMLParser(no_network=True))
-    for el in root.xpath("//script|//style|//nav|//footer|//noscript|//iframe"):
-        el.drop_tree()
+def restore(manifest, markup_text):
+    html_root = dom.fromstring(markup_text, parser=dom.HTMLParser(no_network=True))
+    for html_element in html_root.xpath("//script|//style|//nav|//footer|//noscript|//iframe"):
+        html_element.drop_tree()
     variants = [
-        norm(" ".join(root.itertext())),
-        norm(root.text_content()),
-        norm(" ".join(e.text_content() for e in root.xpath("//p|//h2|//li|//blockquote"))),
+        norm(" ".join(html_root.itertext())),
+        norm(html_root.text_content()),
+        norm(
+            " ".join(
+                page_element.text_content()
+                for page_element in html_root.xpath("//p|//h2|//li|//blockquote")
+            )
+        ),
     ]
-    parts = []
-    for rule in manifest["selectors"]:
-        answer = None
-        for txt in variants:
+    text_parts = []
+    for socket_rule in manifest["selectors"]:
+        answer_text = None
+        for input_text in variants:
             if manifest["domain"] == "devonhousecreative.com":
-                txt = re.sub(r" *\([^)]*\)", "", txt)
-            for hit in re.finditer(re.escape(rule["start"]), txt):
-                phrase = " ".join(txt[hit.start() :].split()[: rule["words"]])
-                if sha(phrase) == rule["hash"]:
-                    answer = phrase
-        if answer is None:
-            raise ValueError("Passage has changed or could not be located")
-        parts.append(answer)
-    if sha(strip_disclosures(" ".join(parts))) != manifest["text_hash"]:
-        raise ValueError("Digest mismatch")
+                input_text = re.sub(r" *\([^)]*\)", "", input_text)
+            for match_result in re.finditer(re.escape(socket_rule["start"]), input_text):
+                search_phrase = " ".join(
+                    input_text[match_result.start() :].split()[: socket_rule["words"]]
+                )
+                if sha(search_phrase) == socket_rule["hash"]:
+                    answer_text = search_phrase
+        if answer_text is None:
+            raise ValueError("Фрагмент изменён или отсутствует.")
+        text_parts.append(answer_text)
+    if sha(strip_disclosures(" ".join(text_parts))) != manifest["text_hash"]:
+        raise ValueError("Контрольная сумма не совпадает.")
     return dict(
         source_url=manifest["source_url"],
-        parts=parts,
+        parts=text_parts,
         topic=manifest["topic"],
         generator=manifest["generator"],
         provenance=manifest["provenance"],
@@ -42,20 +49,22 @@ def restore(manifest, markup):
 
 
 if __name__ == "__main__":
-    dest = RAW / "disclosures.jsonl"
-    if dest.exists():
-        raise SystemExit("Existing manual collection preserved")
+    destination = raw_data_dir / "disclosures.jsonl"
+    if destination.exists():
+        raise SystemExit("Собранная вручную выборка уже существует. Перезапись отменена.")
     restored = []
-    missing = []
-    for m in read("data/manifests/web.jsonl"):
-        if m["source"] != "published":
+    missing_rows = []
+    for page_metadata in read("data/manifests/web.jsonl"):
+        if page_metadata["source"] != "published":
             continue
         try:
-            restored.append(restore(m, fetch(m["source_url"])))
-        except Exception as e:
-            missing.append((m["source_url"], str(e)))
-    if missing:
-        write(RAW / "recovered.jsonl", restored)
-        raise SystemExit(f"Incomplete recovery. Manual verification required for {missing}")
-    write(dest, restored)
-    print("All passages match. Original disclosure text still requires separate manual retrieval.")
+            restored.append(restore(page_metadata, fetch(page_metadata["source_url"])))
+        except Exception as caught_error:
+            missing_rows.append((page_metadata["source_url"], str(caught_error)))
+    if missing_rows:
+        write(raw_data_dir / "recovered.jsonl", restored)
+        raise SystemExit(
+            f"Часть страниц не восстановлена. Требуется ручная проверка записей {missing_rows}"
+        )
+    write(destination, restored)
+    print("Фрагменты совпадают. Сведения об авторстве восстанавливаются отдельно.")

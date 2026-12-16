@@ -1,0 +1,103 @@
+{
+  "eligible": {
+    "(2018, 'en')": 3030,
+    "(2019, 'en')": 3425,
+    "(2020, 'en')": 3415,
+    "(2021, 'en')": 3450,
+    "(2022, 'en')": 3432,
+    "(2023, 'en')": 3539,
+    "(2024, 'en')": 3697,
+    "(2025, 'en')": 3706,
+    "(2019, 'ru')": 4276,
+    "(2020, 'ru')": 7945,
+    "(2024, 'ru')": 1209,
+    "(2021, 'ru')": 6317,
+    "(2018, 'ru')": 3362,
+    "(2022, 'ru')": 2723,
+    "(2023, 'ru')": 2466
+  },
+  "n": 7680,
+  "sha256": "642e277997d7a688c36d3d1a146af53273b8ed0ae32d0211d8163f459b177b5c",
+  "sources": [
+    {
+      "dump": "2018-26",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2018-26/000_00000.parquet",
+      "groups": [
+        663,
+        666
+      ],
+      "rows": 3999,
+      "sha256": "581581e2b4e596683be890b8c2f95106f09f0a5b16363b0f2e5d911f332b79e0"
+    },
+    {
+      "dump": "2019-26",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2019-26/000_00000.parquet",
+      "groups": [
+        552,
+        555
+      ],
+      "rows": 4000,
+      "sha256": "8fe3c3be475baac74aba4821315ff8daefc7fab3b1f9e7823aac836d2aee2a77"
+    },
+    {
+      "dump": "2020-24",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2020-24/000_00000.parquet",
+      "groups": [
+        1029,
+        1032
+      ],
+      "rows": 4000,
+      "sha256": "95c71bee11f10555fa9e91b9ee4314cba4cd419e4e36b23745ee65ebf8b1032b"
+    },
+    {
+      "dump": "2021-25",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2021-25/000_00000.parquet",
+      "groups": [
+        439,
+        442
+      ],
+      "rows": 3999,
+      "sha256": "db5642aa28d40909b68c3147e49ceecba51bf13c2768679455a25817c288a603"
+    },
+    {
+      "dump": "2022-27",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2022-27/000_00000.parquet",
+      "groups": [
+        966,
+        969
+      ],
+      "rows": 3998,
+      "sha256": "b17e34b72f6b39f7e3bdc93d4632913b8c51bf1922e4ecd7af974c07ea846455"
+    },
+    {
+      "dump": "2023-23",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2023-23/000_00000.parquet",
+      "groups": [
+        493,
+        496
+      ],
+      "rows": 4000,
+      "sha256": "166adc4ded9b152d9ac67b9f2c4ab242c40cd5dfeb3fa5c0f771d32d2c54bcd0"
+    },
+    {
+      "dump": "2024-26",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2024-26/000_00000.parquet",
+      "groups": [
+        434,
+        437
+      ],
+      "rows": 4000,
+      "sha256": "28fc8a9245618a1e25009858622eaacfa57fcd4a48cda6ddaa7753a177c0b6dc"
+    },
+    {
+      "dump": "2025-26",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/data/CC-MAIN-2025-26/000_00000.parquet",
+      "groups": [
+        796,
+        799
+      ],
+      "rows": 4000,
+      "sha256": "d9c3a52840764c719508b696ed2fcd43aa3baa14b0aaee5a5c18f93fb8274423"
+    }
+  ]
+}

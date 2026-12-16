@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source env.sh
-for base in mmBERT-small mmBERT-base multilingual-e5-base; do
-    python -m scripts.train_gpu "$base" frozen
+for encoder_name in mmBERT-small mmBERT-base multilingual-e5-base; do
+    python -m scripts.train_gpu "$encoder_name" frozen
 done
 python -m scripts.train_gpu multilingual-e5-base frozen --no-prefix
 python -m scripts.train_gpu mmBERT-small partial --original

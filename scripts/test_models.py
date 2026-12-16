@@ -1,5 +1,3 @@
-"""One evaluation pass over the frozen splits. No model selection or fitting."""
-
 import csv
 import hashlib
 import json
@@ -8,102 +6,134 @@ from pathlib import Path
 
 import joblib
 
-from detector.data import IBM, PROC
-from detector.experiment import NAMES, filter_rows, get, ordinary, score
+from detector.data import granite_model, processed_dir
+from detector.experiment import filter_rows, get, model_names, ordinary, score
 from detector.metrics import evaluate
 
 
-def restore(name):
-    if name == "judge":
+def restore(model_name):
+    if model_name == "judge":
         return None
-    if name == "partial":
+    if model_name == "partial":
         import torch
 
-        from detector.neural import BASE, LastBlock, load
+        from detector.neural import LastBlock, base_language_model, load
 
-        net = LastBlock(load(BASE)[1])
-        net.load_state_dict(torch.load("models/last_block.pt", weights_only=True))
-        return net.eval()
-    return joblib.load("models/" + name + ".joblib")
+        neural_model = LastBlock(load(base_language_model)[1])
+        neural_model.load_state_dict(torch.load("models/last_block.pt", weights_only=True))
+        return neural_model.eval()
+    return joblib.load("models/" + model_name + ".joblib")
 
 
 def main():
-    cfg = json.loads(Path("models/selected.json").read_text())
-    for key in ("web", "pairs"):
+    model_config = json.loads(Path("models/selected.json").read_text())
+    for lookup_key in ("web", "pairs"):
         assert (
-            hashlib.sha256((PROC / (key + ".jsonl")).read_bytes()).hexdigest() == cfg[key + "_sha256"]
+            hashlib.sha256((processed_dir / (lookup_key + ".jsonl")).read_bytes()).hexdigest()
+            == model_config[lookup_key + "_sha256"]
         )
-    primary = ordinary(get("test"))
-    para = filter_rows(get("test"), generation_type="paraphrase")
-    arrays = {
-        "test": primary,
-        "paraphrase": para,
+    primary_rows = ordinary(get("test"))
+    paraphrase_rows = filter_rows(get("test"), generation_type="paraphrase")
+    feature_arrays = {
+        "test": primary_rows,
+        "paraphrase": paraphrase_rows,
         "web_test": get("web_test"),
         "controlled": get("controlled"),
         "silver": get("silver"),
     }
-    allrows = sum(arrays.values(), [])
-    index = {r["id"]: i for i, r in enumerate(allrows)}
-    assert len(index) == len(allrows)
-    human = filter_rows(primary, label=0)
-    unknown = filter_rows(primary, generator=IBM)
-    slices = dict(arrays)
-    slices.update(
-        unknown=human + unknown,
-        known=[r for r in primary if r["generator"] != IBM],
-        ru=filter_rows(primary, lang="ru"),
-        en=filter_rows(primary, lang="en"),
+    all_rows = sum(feature_arrays.values(), [])
+    lookup_index = {
+        document_record["id"]: row_index for row_index, document_record in enumerate(all_rows)
+    }
+    assert len(lookup_index) == len(all_rows)
+    human_text = filter_rows(primary_rows, label=0)
+    unknown_rows = filter_rows(primary_rows, generator=granite_model)
+    metric_slices = dict(feature_arrays)
+    metric_slices.update(
+        unknown=human_text + unknown_rows,
+        known=[
+            document_record
+            for document_record in primary_rows
+            if document_record["generator"] != granite_model
+        ],
+        ru=filter_rows(primary_rows, lang="ru"),
+        en=filter_rows(primary_rows, lang="en"),
         unknown_matched=[
-            r for r in human if r["source_document_id"] in {z["source_document_id"] for z in unknown}
+            document_record
+            for document_record in human_text
+            if document_record["source_document_id"]
+            in {model_scores["source_document_id"] for model_scores in unknown_rows}
         ]
-        + unknown,
+        + unknown_rows,
     )
-    for k in ("generator", "generation_type"):
-        for v in sorted({r[k] for r in primary if r["label"]}):
-            slices[k + "_" + v] = human + filter_rows(primary, **{k: v})
-    for k, a, b in [
+    for slice_name in ("generator", "generation_type"):
+        for slice_value in sorted(
+            {
+                document_record[slice_name]
+                for document_record in primary_rows
+                if document_record["label"]
+            }
+        ):
+            metric_slices[slice_name + "_" + slice_value] = human_text + filter_rows(
+                primary_rows, **{slice_name: slice_value}
+            )
+    for slice_name, lower_bound, upper_bound in [
         ("tiny", 0, 250),
         ("short", 250, 1000),
         ("medium", 1000, 10000),
         ("long", 10000, 100000),
         ("extreme", 100000, 1000000),
     ]:
-        for ds in ("test", "web_test"):
-            slices[ds + "_" + k] = [r for r in arrays[ds] if a <= len(r["text"]) < b]
-    res = {}
-    pred = []
-    for name in NAMES:
-        log = json.loads(Path("experiments/" + name + ".json").read_text())
-        assert log["data_sha"] == cfg["train_val_dev"], name
-        th = log["thresholds"]
-        t = time.perf_counter()
-        m = restore(name)
-        loaded = time.perf_counter()
-        scores = score(name, m, allrows)
-        stats = dict(load_s=loaded - t, head_s=time.perf_counter() - loaded)
-        for k, sub in slices.items():
-            if sub:
-                stats[k] = evaluate(sub, scores[[index[r["id"]] for r in sub]], *th)
-        res[name] = stats
-        print(name, *[round(stats[k]["ap"], 3) for k in ("test", "unknown", "web_test")], flush=True)
-        for k, sub in arrays.items():
-            for r in sub:
-                v = scores[index[r["id"]]]
-                pred.append(
+        for source_dataset in ("test", "web_test"):
+            metric_slices[source_dataset + "_" + slice_name] = [
+                document_record
+                for document_record in feature_arrays[source_dataset]
+                if lower_bound <= len(document_record["text"]) < upper_bound
+            ]
+    evaluation_results = {}
+    predicted_class = []
+    for model_name in model_names:
+        event_log = json.loads(Path("experiments/" + model_name + ".json").read_text())
+        assert event_log["data_sha"] == model_config["train_val_dev"], model_name
+        decision_threshold = event_log["thresholds"]
+        start_time = time.perf_counter()
+        restored_model = restore(model_name)
+        loaded_data = time.perf_counter()
+        prediction_scores = score(model_name, restored_model, all_rows)
+        statistics = dict(load_s=loaded_data - start_time, head_s=time.perf_counter() - loaded_data)
+        for slice_name, subset_rows in metric_slices.items():
+            if subset_rows:
+                statistics[slice_name] = evaluate(
+                    subset_rows,
+                    prediction_scores[
+                        [lookup_index[document_record["id"]] for document_record in subset_rows]
+                    ],
+                    *decision_threshold,
+                )
+        evaluation_results[model_name] = statistics
+        print(
+            model_name,
+            *[round(statistics[slice_name]["ap"], 3) for slice_name in ("test", "unknown", "web_test")],
+            flush=True,
+        )
+        for slice_name, subset_rows in feature_arrays.items():
+            for document_record in subset_rows:
+                slice_value = prediction_scores[lookup_index[document_record["id"]]]
+                predicted_class.append(
                     dict(
-                        model=name,
-                        split=k,
-                        id=r["id"],
-                        label=r["label"],
-                        score=float(v),
-                        pred=int(v >= th[0]),
+                        model=model_name,
+                        split=slice_name,
+                        id=document_record["id"],
+                        label=document_record["label"],
+                        score=float(slice_value),
+                        pred=int(slice_value >= decision_threshold[0]),
                     )
                 )
-    Path("results/test.json").write_text(json.dumps(res, indent=2, allow_nan=False))
-    with open("results/test_predictions.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(pred[0]))
-        w.writeheader()
-        w.writerows(pred)
+    Path("results/test.json").write_text(json.dumps(evaluation_results, indent=2, allow_nan=False))
+    with open("results/test_predictions.csv", "w", newline="") as output_stream:
+        csv_writer = csv.DictWriter(output_stream, fieldnames=list(predicted_class[0]))
+        csv_writer.writeheader()
+        csv_writer.writerows(predicted_class)
 
 
 if __name__ == "__main__":

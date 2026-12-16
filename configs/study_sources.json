@@ -1,0 +1,441 @@
+{
+  "beemo": {
+    "repo": "toloka/beemo",
+    "rev": "9c014107fe9b85c4c784c1ce3a43b0b7b0a6d162",
+    "kind": "dataset",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {}
+  },
+  "classification": {
+    "repo": "iitolstykh/LLMTrace_classification",
+    "rev": "252e21e3dca713bc82bc3c1ef73bf533d7c9fc7e",
+    "kind": "dataset",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "train.jsonl": {
+        "bytes": 1396700710,
+        "sha256": "7574ae2bc67a9acb5039dcc3fb5898e837a0961dbaca6fd8f9129306d2c3edbc",
+        "seconds": 293.542
+      }
+    }
+  },
+  "coat": {
+    "repo": "RussianNLP/coat",
+    "rev": "a2698e9e441144d39bedbc1d5812bb6351102d06",
+    "kind": "dataset",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {}
+  },
+  "detect": {
+    "repo": "WUJUNCHAO/DetectRL-X",
+    "rev": "cab73b0b0178e52fe148239bb8d1e1e4727a9d6b",
+    "kind": "dataset",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "Ternary/trinary_general_open.json": {
+        "bytes": 1257355037,
+        "sha256": "c4b5a0439a1d4840792b8e7dd76a148900af94740c9bf87b2362ba1ba390b04d",
+        "seconds": 0.354
+      }
+    }
+  },
+  "detection": {
+    "repo": "iitolstykh/LLMTrace_detection",
+    "rev": "332053804f8798177ff2ecb1148e1839ed429ba3",
+    "kind": "dataset",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "train.jsonl": {
+        "bytes": 183111035,
+        "sha256": "1bb15183e4156365cb67c870052730ea3691c30a6a975dfe3e25554688048b84",
+        "seconds": 42.498
+      }
+    }
+  },
+  "frida": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-mini-frida",
+    "rev": "2dad4ea50f8b2c5eb3b08d64c2472ba52bab179c",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "config.json": {
+        "bytes": 935,
+        "sha256": "631e808e4354860e5fe0b5feb81c433a16d1f64abbcfea7311c4a0217e4f6887",
+        "seconds": 0.722
+      },
+      "inference.json": {
+        "bytes": 3674,
+        "sha256": "12778b46972075ecd01e73d260fb658e255021aef64c3e0555fa471d088391d7",
+        "seconds": 0.397
+      },
+      "metrics.json": {
+        "bytes": 30357,
+        "sha256": "d21b47b316b16584a71c3ce8b468d5bb2c5f90a488f399e467526bef09ac2df2",
+        "seconds": 0.34
+      },
+      "model.safetensors": {
+        "bytes": 129066600,
+        "sha256": "37d630910260f957cdecbefd462ad3914033e7f43c7edb3660b8d5505467dfb0",
+        "seconds": 23.748
+      },
+      "tokenizer.json": {
+        "bytes": 2413438,
+        "sha256": "b6a9f282c732603652189b1fc2f32a2e2578b43927c5cf44a2e3585631419bb0",
+        "seconds": 0.723
+      },
+      "tokenizer_config.json": {
+        "bytes": 636,
+        "sha256": "b34ded29bc478b4635d0303c3576632e4bd215fa19755a1f36340258f12e9623",
+        "seconds": 0.275
+      }
+    }
+  },
+  "fw": {
+    "repo": "HuggingFaceFW/fineweb",
+    "rev": "9bb295ddab0e05d785b879661af7260fed5140fc",
+    "kind": "dataset",
+    "gated": false,
+    "license": "odc-by",
+    "artifacts": {}
+  },
+  "fw2": {
+    "repo": "HuggingFaceFW/fineweb-2",
+    "rev": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+    "kind": "dataset",
+    "gated": false,
+    "license": "odc-by",
+    "artifacts": {}
+  },
+  "gemma": {
+    "repo": "google/gemma-3-4b-it-qat-q4_0-gguf",
+    "rev": "15f73f5eee9c28f53afefef5723e29680c2fc78a",
+    "kind": "model",
+    "gated": "manual",
+    "license": "gemma",
+    "artifacts": {}
+  },
+  "giga": {
+    "repo": "iitolstykh/GigaCheck-Classifier-Multi",
+    "rev": "1b885318d0317a7c7138a52b3b53e0c747604da4",
+    "kind": "model",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "config.json": {
+        "bytes": 1105,
+        "sha256": "b70e32f68e08f21644272e2d6d53dbab1f3ceac136735cf0be8ee5b4507af5d1",
+        "seconds": 0.244
+      }
+    }
+  },
+  "gigaloc": {
+    "repo": "iitolstykh/GigaCheck-Detector-Multi",
+    "rev": "9fabe1503f99cc8a6f639996f9475c3ec19bc067",
+    "kind": "model",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "config.json": {
+        "bytes": 2172,
+        "sha256": "ec7a2bf8090e65f90c433dbe5fc0d818fd5f07dccdbcbfc2175eb39e00a57fe9",
+        "seconds": 0.383
+      }
+    }
+  },
+  "grad": {
+    "repo": "elisabeth-pl-pl/GRADTEX",
+    "rev": "553d859da0255d75a39c385c208f7522a2007f53",
+    "kind": "dataset",
+    "gated": false,
+    "license": "cc-by-4.0",
+    "artifacts": {}
+  },
+  "lens": {
+    "repo": "pangram/editlens_iclr",
+    "rev": "718b6da7ded8a5ce98a3a69928a55af7c336daf4",
+    "kind": "dataset",
+    "gated": "auto",
+    "license": null,
+    "artifacts": {}
+  },
+  "light": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-lightgbm",
+    "rev": "e264cae77d71cdbad171d1fadab9b8e13ff0bbee",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "model.txt": {
+        "bytes": 10468980,
+        "sha256": "0e0e9842baba0e0801c888d13c3d8da0bb5fb3f6a2af2c5240d53c9ace35f071",
+        "seconds": 4.407
+      }
+    }
+  },
+  "mdeb": {
+    "repo": "microsoft/mdeberta-v3-base",
+    "rev": "a0484667b22365f84929a935b5e50a51f71f159d",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "config.json": {
+        "bytes": 579,
+        "sha256": "bcffcd343dc5efa5ef2d5a58d2b405eed108f01cc45b48d0a907b333ec41801f",
+        "seconds": 0.512
+      },
+      "tokenizer_config.json": {
+        "bytes": 52,
+        "sha256": "3f3978e0c036f2c2588cac34a6047cbb0af0b0dc1814254e291028529805496d",
+        "seconds": 0.242
+      },
+      "spm.model": {
+        "bytes": 4305025,
+        "sha256": "13c8d666d62a7bc4ac8f040aab68e942c861f93303156cc28f5c7e885d86d6e3",
+        "seconds": 0.833
+      },
+      "pytorch_model.bin": {
+        "bytes": 1332809049,
+        "sha256": "6f89419baf0f1aaad5cab7d53901e36a8c1af8f6b4ab58b15db9af32df656ead",
+        "seconds": 119.391
+      }
+    }
+  },
+  "ministral": {
+    "repo": "mistralai/Ministral-3-8B-Instruct-2512",
+    "rev": "d2ff65a33fc5f72d77a65a2bc366feefd44ca320",
+    "kind": "model",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {}
+  },
+  "mm": {
+    "repo": "jhu-clsp/mmBERT-small",
+    "rev": "abc32620dd4f6ab06f5fbe905dc25f310618e09f",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {}
+  },
+  "news": {
+    "repo": "IlyaGusev/ru_news",
+    "rev": "d85158aae54fbdea8e52cf9541f60e7f1bbb3fa7",
+    "kind": "dataset",
+    "gated": false,
+    "license": null,
+    "artifacts": {}
+  },
+  "pawn": {
+    "repo": "crayden/pawnplus",
+    "rev": "a0aca63d81c85631555da657871682ac1180527b",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {}
+  },
+  "raid": {
+    "repo": "liamdugan/raid",
+    "rev": "865cac74188466cb0c3b7574a10204007b57a459",
+    "kind": "dataset",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {}
+  },
+  "ru": {
+    "repo": "seckur-tech/RuTextLLMDetect",
+    "rev": "19fd91967c94b26256c8ad8180e4ec0bf87bd56f",
+    "kind": "dataset",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "train_lite/habr/result_habr_text_chatgpt.json": {
+        "bytes": 136592,
+        "sha256": "2cf714558ab7d59f81002fb3747d8c1dd3e3618c4245df2b550c2b160584325c",
+        "seconds": 0.497
+      },
+      "train_lite/kinopoisk/result_kinopoisk_text_chatgpt.json": {
+        "bytes": 57892,
+        "sha256": "2722dd445f11590d6c979fd2d89642d824cb5ff8d711c37c41cb099e617dfcab",
+        "seconds": 0.28
+      },
+      "train_lite/ria/result_ria_news_text_chatgpt.json": {
+        "bytes": 53136,
+        "sha256": "3519f147fe5f4d6a89f5428dfcf2f15a4a3809241d2f6b23bba59540c8e36f59",
+        "seconds": 0.283
+      },
+      "train_lite/ruscibench/result_ruscibench_text_chatgpt.json": {
+        "bytes": 60247,
+        "sha256": "27d10d3f4d26393f64e84487f63f1ebf3e2a871308c835010d1b18ede6f8539b",
+        "seconds": 0.277
+      },
+      "train_lite/wikipedia/result_wikipedia_text_chatgpt.json": {
+        "bytes": 199039,
+        "sha256": "7951ceb0705f6703e17f369c5ada44e1b6b6ac4d84ff1229e8c821d5999ab381",
+        "seconds": 0.306
+      }
+    }
+  },
+  "ruai": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-modernbert",
+    "rev": "00141fe7ab18291ef0c4ab75bc00c0797e590a8b",
+    "kind": "model",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "config.json": {
+        "bytes": 2779,
+        "sha256": "cae63b4b5d9b102235cf4ef480d84ffdbcfb56978738148d572dcef04c943a50",
+        "seconds": 1.794
+      },
+      "inference.json": {
+        "bytes": 3711,
+        "sha256": "2322f77b0ba98dc5b637be8dfd3f9f8fe88fc5739b22b4014f002502553bda61",
+        "seconds": 0.425
+      },
+      "metrics.json": {
+        "bytes": 34883,
+        "sha256": "9cb9c4a01073f278fe84ac16c443e71b47406c0f288eb4b2f832d3352b819f2d",
+        "seconds": 0.327
+      },
+      "model.safetensors": {
+        "bytes": 138168024,
+        "sha256": "d67fcddc499dcf629118d4292405b0481876508b80e8a6082fe76ca9a9426597",
+        "seconds": 39.931
+      },
+      "tokenizer.json": {
+        "bytes": 4753266,
+        "sha256": "c166ae391d765915521dce27bf940cc9c7bff5050260f652f9327a7df1b9cd56",
+        "seconds": 0.764
+      },
+      "tokenizer_config.json": {
+        "bytes": 406,
+        "sha256": "0fa49a827753fd93625e6d46dc4d3d645869dc1780d54d29b10eefe71dc846a4",
+        "seconds": 0.268
+      },
+      "model_int8.onnx": {
+        "bytes": 36257998,
+        "sha256": "06800075624f73b19205af03632239be9d16ce6ea99c88111f3003f9c06d1657",
+        "seconds": 6.061
+      }
+    }
+  },
+  "ruber": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-bert",
+    "rev": "91405c0c017a547eeccfa40bb2f70e129b7333fa",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {
+      "config.json": {
+        "bytes": 935,
+        "sha256": "20c8e86e7f36b9bd47aa1992a01102aee49559ecb0d0d0afd073f8adca98d0e6",
+        "seconds": 0.462
+      },
+      "inference.json": {
+        "bytes": 3674,
+        "sha256": "1dc396465da43aa3686f1f6313c59095c23ef516c79b5aa1f58ea66f004192b2",
+        "seconds": 0.252
+      },
+      "metrics.json": {
+        "bytes": 32852,
+        "sha256": "e770b3e1ec4bb11ca4e85bfd8845ed74abe25e5acf2ad2a543776a55118197ac",
+        "seconds": 0.253
+      },
+      "model.safetensors": {
+        "bytes": 116784136,
+        "sha256": "95497bc6e046f2b02897406260bfa59bf3b10dce2f438b249661006b02a94b89",
+        "seconds": 17.01
+      },
+      "tokenizer.json": {
+        "bytes": 2413438,
+        "sha256": "b6a9f282c732603652189b1fc2f32a2e2578b43927c5cf44a2e3585631419bb0",
+        "seconds": 5.239
+      },
+      "tokenizer_config.json": {
+        "bytes": 596,
+        "sha256": "2147d062a997348363120ebdb3f67855a97652de2b12fe3ba2d9ed8ecd8c527b",
+        "seconds": 0.256
+      }
+    }
+  },
+  "slop": {
+    "repo": "VoightKampffLabs/slop-detect-dataset-v6",
+    "rev": "2cacb746dc7d2c7c7061142b06465ae291f057a9",
+    "kind": "dataset",
+    "gated": false,
+    "license": "cc-by-4.0",
+    "artifacts": {
+      "data/train.parquet": {
+        "bytes": 672547075,
+        "sha256": "0c141d721f8b446f931430303f508a71d27952c74aaa0ea810d2f8ce6714bd9a",
+        "seconds": 132.916
+      }
+    }
+  },
+  "voi": {
+    "repo": "VoightKampffLabs/voi-slop-detect-380M",
+    "rev": "a109d591b8b62541f362d873765900380b2bd0ea",
+    "kind": "model",
+    "gated": false,
+    "license": "apache-2.0",
+    "artifacts": {
+      "bands.json": {
+        "bytes": 93,
+        "sha256": "ce8124fb6098bb9587662a43ff9bb1258e820cf17dd2a6939a2c059ab9e17ef8",
+        "seconds": 0.369
+      },
+      "config.json": {
+        "bytes": 2171,
+        "sha256": "fefa6111e844328b1868f3db216e461ba0ce05bc7f045c8f07972e3532728073",
+        "seconds": 0.387
+      },
+      "model.safetensors": {
+        "bytes": 755103002,
+        "sha256": "356a0536944d77fb45117f840d2027ac926ecd19379d99ba6c210ba313cd00ed",
+        "seconds": 151.323
+      },
+      "tokenizer.json": {
+        "bytes": 3523470,
+        "sha256": "38734bb17ef19f84c67b5eb5692bea19801ffd02cb5c5ffc11429e76b0242e08",
+        "seconds": 2.14
+      },
+      "tokenizer_config.json": {
+        "bytes": 822,
+        "sha256": "28d01faba677a0a906362e4feab32de4ca40466a43798204d2e296ba4bb4c658",
+        "seconds": 0.48
+      },
+      "onnx/model_quantized.onnx": {
+        "bytes": 1576267,
+        "sha256": "f993da1ef82c08065486a689e7854124c34055a995e9c833fbd83255318f6e26",
+        "seconds": 1.729
+      },
+      "onnx/model_quantized.onnx_data": {
+        "bytes": 448471040,
+        "sha256": "f1710149049d4c2616c006ce1b74b258f0b24a2b85841f2058cee56e87b3a52e",
+        "seconds": 56.424
+      }
+    }
+  },
+  "xlm": {
+    "repo": "FacebookAI/xlm-roberta-base",
+    "rev": "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
+    "kind": "model",
+    "gated": false,
+    "license": "mit",
+    "artifacts": {}
+  },
+  "yandex": {
+    "repo": "yandex/YandexGPT-5-Lite-8B-instruct-GGUF",
+    "rev": "9fe287d2f512503046bb008aed350f2b4bbb903d",
+    "kind": "model",
+    "gated": false,
+    "license": "other",
+    "artifacts": {}
+  }
+}

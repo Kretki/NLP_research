@@ -7,24 +7,33 @@ import numpy as np
 
 from detector.classic import bounded, fixed_windows
 
-ROOT = Path(__file__).resolve().parents[1]
+project_root = Path(__file__).resolve().parents[1]
 
 
 class Detector:
-    def __init__(self):
-        cfg = json.loads((ROOT / "models/selected.json").read_text())
-        self.name = cfg["model"]
-        self.threshold = cfg["threshold"]
-        p = ROOT / "models" / (self.name + ".joblib")
-        if hashlib.sha256(p.read_bytes()).hexdigest() != cfg["sha256"]:
-            raise ValueError("Detector weights checksum mismatch")
-        self.model = joblib.load(p)
+    def __init__(detector_instance):
+        model_config = json.loads((project_root / "models/selected.json").read_text())
+        detector_instance.model_name = model_config["model"]
+        detector_instance.threshold = model_config["threshold"]
+        weights_path = project_root / "models" / (detector_instance.model_name + ".joblib")
+        if hashlib.sha256(weights_path.read_bytes()).hexdigest() != model_config["sha256"]:
+            raise ValueError("Контрольная сумма весов детектора не совпадает.")
+        detector_instance.prediction_model = joblib.load(weights_path)
 
-    def predict(self, texts):
-        if not texts:
+    def predict(detector_instance, document_texts):
+        if not document_texts:
             return np.array([])
-        if self.name in ("matched", "fixed", "fixed_hybrid"):
-            blocks = [fixed_windows(s) for s in texts]
-            score = self.model.decision_function([s for b in blocks for s in b])
-            return np.array([s.mean() for s in np.split(score, np.cumsum(list(map(len, blocks)))[:-1])])
-        return self.model.decision_function(bounded(texts))
+        if detector_instance.model_name in ("matched", "fixed", "fixed_hybrid"):
+            text_blocks = [fixed_windows(input_text) for input_text in document_texts]
+            prediction_score = detector_instance.prediction_model.decision_function(
+                [window_text for document_windows in text_blocks for window_text in document_windows]
+            )
+            return np.array(
+                [
+                    window_scores.mean()
+                    for window_scores in np.split(
+                        prediction_score, np.cumsum(list(map(len, text_blocks)))[:-1]
+                    )
+                ]
+            )
+        return detector_instance.prediction_model.decision_function(bounded(document_texts))

@@ -1,4 +1,4 @@
-"""One text-only PyTorch implementation shared by training, validation and the CLI."""
+"""Подготовка окон, обучение и применение энкодера."""
 
 import hashlib
 import json
@@ -20,113 +20,163 @@ from torch import nn
 from torch.nn import functional as F
 from transformers import AutoConfig, AutoModel, AutoTokenizer
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "models/gpu"
+project_root = Path(__file__).resolve().parents[1]
+results_dir = project_root / "models/gpu"
 
 
-def digest(path):
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+def digest(file_path):
+    with open(file_path, "rb") as input_stream:
+        return hashlib.file_digest(input_stream, "sha256").hexdigest()
 
 
-def sync(device):
-    if device == "cuda":
+def sync(compute_device):
+    if compute_device == "cuda":
         torch.cuda.synchronize()
 
 
-def segments(size, width, limit=3):
-    """Non-overlapping, equally spread slices. Avoid a tiny final window."""
-    n = min(limit, max(1, (size + width - 1) // width))
-    if n * width >= size:
-        return [slice(i * size // n, (i + 1) * size // n) for i in range(n)]
-    if n == 1:
-        return [slice(0, width)]
-    pos = [i * (size - width) // (n - 1) for i in range(n)]
-    return [slice(p, p + width) for p in pos]
+def segments(input_size, window_width, max_count=3):
+    """Разнесённые окна без пересечения."""
+    window_count = min(max_count, max(1, (input_size + window_width - 1) // window_width))
+    if window_count * window_width >= input_size:
+        return [
+            slice(
+                window_index * input_size // window_count,
+                (window_index + 1) * input_size // window_count,
+            )
+            for window_index in range(window_count)
+        ]
+    if window_count == 1:
+        return [slice(0, window_width)]
+    positions = [
+        window_index * (input_size - window_width) // (window_count - 1)
+        for window_index in range(window_count)
+    ]
+    return [slice(window_start, window_start + window_width) for window_start in positions]
 
 
 class TokenWindows:
-    def __init__(self, path, tokens, windows, prefix):
-        self.tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
-        self.windows = windows
-        self.prefix = self.tok.encode(prefix, add_special_tokens=False) if prefix else []
-        # These pinned fast tokenizers have a one-token BOS and one-token EOS.
-        self.start, self.end = self.tok.encode("", add_special_tokens=True)
-        self.width = tokens - 2 - len(self.prefix)
-        if self.width < 1 or windows not in (1, 2, 3):
-            raise ValueError("Invalid token/window budget")
-        self.pad = self.tok.pad_token_id
+    def __init__(window_builder, tokenizer_path, token_budget, window_limit, prompt_prefix):
+        window_builder.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path, local_files_only=True)
+        window_builder.window_count = window_limit
+        window_builder.prefix_tokens = (
+            window_builder.tokenizer.encode(prompt_prefix, add_special_tokens=False)
+            if prompt_prefix
+            else []
+        )
+        window_builder.start_token_id, window_builder.end_token_id = window_builder.tokenizer.encode(
+            "", add_special_tokens=True
+        )
+        window_builder.window_width = token_budget - 2 - len(window_builder.prefix_tokens)
+        if window_builder.window_width < 1 or window_limit not in (1, 2, 3):
+            raise ValueError("Недопустимое число окон или токенов.")
+        window_builder.padding_id = window_builder.tokenizer.pad_token_id
 
-    def __call__(self, texts):
-        if not texts:
+    def __call__(window_builder, document_texts):
+        if not document_texts:
             return []
-        pieces = []
-        counts = []
-        for text in texts:
-            parts = segments(len(text), 2400, self.windows) if len(text) > 7200 else [slice(None)]
-            counts.append(len(parts))
-            for part in parts:
-                s = unicodedata.normalize("NFC", text[part])
-                pieces.append(re.sub(r"\s+", " ", s).strip())
-        stream = iter(self.tok(pieces, add_special_tokens=False, verbose=False)["input_ids"])
-        result = []
-        for n in counts:
-            chunks = []
-            for k in range(n):
-                ids = next(stream)
-                if n == 1:
-                    chunks.extend(ids[s] for s in segments(len(ids), self.width, self.windows))
+        text_pieces = []
+        piece_counts = []
+        for document_text in document_texts:
+            text_parts = (
+                segments(len(document_text), 2400, window_builder.window_count)
+                if len(document_text) > 7200
+                else [slice(None)]
+            )
+            piece_counts.append(len(text_parts))
+            for data_partition in text_parts:
+                normalized_text = unicodedata.normalize("NFC", document_text[data_partition])
+                text_pieces.append(re.sub(r"\s+", " ", normalized_text).strip())
+        token_stream = iter(
+            window_builder.tokenizer(text_pieces, add_special_tokens=False, verbose=False)["input_ids"]
+        )
+        tokenized_documents = []
+        for part_count in piece_counts:
+            token_chunks = []
+            for part_index in range(part_count):
+                piece_tokens = next(token_stream)
+                if part_count == 1:
+                    token_chunks.extend(
+                        piece_tokens[window_slice]
+                        for window_slice in segments(
+                            len(piece_tokens), window_builder.window_width, window_builder.window_count
+                        )
+                    )
                 else:
-                    start = k * max(0, len(ids) - self.width) // (n - 1)
-                    chunks.append(ids[start : start + self.width])
-            result.append([[self.start] + self.prefix + c + [self.end] for c in chunks])
-        return result
+                    token_offset = (
+                        part_index
+                        * max(0, len(piece_tokens) - window_builder.window_width)
+                        // (part_count - 1)
+                    )
+                    token_chunks.append(
+                        piece_tokens[token_offset : token_offset + window_builder.window_width]
+                    )
+            tokenized_documents.append(
+                [
+                    [window_builder.start_token_id]
+                    + window_builder.prefix_tokens
+                    + token_chunk
+                    + [window_builder.end_token_id]
+                    for token_chunk in token_chunks
+                ]
+            )
+        return tokenized_documents
 
 
-def padded(docs, pad, device):
-    windows = [w for doc in docs for w in doc]
-    width = (max(map(len, windows)) + 7) // 8 * 8
-    tokens = np.full((len(windows), width), pad, dtype=np.int64)
-    mask = np.zeros_like(tokens)
-    for i, w in enumerate(windows):
-        tokens[i, : len(w)] = w
-        mask[i, : len(w)] = 1
-    # A tiny fixed-width reduction avoids atomic scatter-add on CUDA.
-    sizes = [len(d) for d in docs]
-    indices = np.cumsum([0] + sizes[:-1])[:, None] + np.arange(max(sizes))
-    valid = np.arange(max(sizes))[None, :] < np.array(sizes)[:, None]
+def padded(tokenized_documents, padding_id, compute_device):
+    text_windows = [token_window for document in tokenized_documents for token_window in document]
+    window_width = (max(map(len, text_windows)) + 7) // 8 * 8
+    padded_tokens = np.full((len(text_windows), window_width), padding_id, dtype=np.int64)
+    attention_mask = np.zeros_like(padded_tokens)
+    for window_index, token_window in enumerate(text_windows):
+        padded_tokens[window_index, : len(token_window)] = token_window
+        attention_mask[window_index, : len(token_window)] = 1
+    # Фиксированный размер исключает атомарные операции CUDA.
+    group_sizes = [len(document_windows) for document_windows in tokenized_documents]
+    selected_rows = np.cumsum([0] + group_sizes[:-1])[:, None] + np.arange(max(group_sizes))
+    valid_mask = np.arange(max(group_sizes))[None, :] < np.array(group_sizes)[:, None]
     return tuple(
-        torch.as_tensor(a, device=device) for a in (tokens, mask, np.where(valid, indices, 0), valid)
+        torch.as_tensor(tensor_values, device=compute_device)
+        for tensor_values in (
+            padded_tokens,
+            attention_mask,
+            np.where(valid_mask, selected_rows, 0),
+            valid_mask,
+        )
     )
 
 
 class LoRA(nn.Module):
-    """Rank 8, alpha 16, fused mmBERT QKV and attention output only."""
+    """LoRA для QKV и выхода внимания mmBERT."""
 
-    def __init__(self, layer):
+    def __init__(adapter_layer, original_layer):
         super().__init__()
-        self.base = layer
-        self.a = nn.Linear(layer.in_features, 8, bias=False)
-        self.b = nn.Linear(8, layer.out_features, bias=False)
-        nn.init.zeros_(self.b.weight)
+        adapter_layer.add_module("base", original_layer)
+        adapter_layer.add_module("a", nn.Linear(original_layer.in_features, 8, bias=False))
+        adapter_layer.add_module("b", nn.Linear(8, original_layer.out_features, bias=False))
+        nn.init.zeros_(adapter_layer.b.weight)
 
-    def forward(self, x):
-        return self.base(x) + 2 * self.b(self.a(F.dropout(x, 0.05, self.training)))
+    def forward(adapter_layer, layer_input):
+        return adapter_layer.base(layer_input) + 2 * adapter_layer.b(
+            adapter_layer.a(F.dropout(layer_input, 0.05, adapter_layer.training))
+        )
 
 
 class Encoder(nn.Module):
-    def __init__(self, recipe, *, restoring=False):
+    def __init__(encoder_model, model_recipe, *, restoring=False):
         super().__init__()
-        self.recipe = recipe
-        base = ROOT / "models/base" / recipe["base"]
-        self.tokenize = TokenWindows(base, recipe["tokens"], recipe["windows"], recipe["prefix"])
-        if restoring and recipe["mode"] == "full":
-            # The full checkpoint already contains all encoder parameters.
-            config = AutoConfig.from_pretrained(base, local_files_only=True)
-            self.body = AutoModel.from_config(config, attn_implementation="sdpa", dtype=torch.float32)
+        encoder_model.model_recipe = model_recipe
+        base_model = project_root / "models/base" / model_recipe["base"]
+        encoder_model.tokenize = TokenWindows(
+            base_model, model_recipe["tokens"], model_recipe["windows"], model_recipe["prefix"]
+        )
+        if restoring and model_recipe["mode"] == "full":
+            configuration = AutoConfig.from_pretrained(base_model, local_files_only=True)
+            base_encoder = AutoModel.from_config(
+                configuration, attn_implementation="sdpa", dtype=torch.float32
+            )
         else:
-            self.body, info = AutoModel.from_pretrained(
-                base,
+            base_encoder, loading_info = AutoModel.from_pretrained(
+                base_model,
                 local_files_only=True,
                 weights_only=True,
                 use_kernels=False,
@@ -134,129 +184,168 @@ class Encoder(nn.Module):
                 output_loading_info=True,
                 dtype=torch.float32,
             )
-            if info["missing_keys"] or info["mismatched_keys"]:
-                raise ValueError(f"Incomplete encoder: {info}")
-        self.body.requires_grad_(False)
-        modern = hasattr(self.body, "layers")
-        blocks = self.body.layers if modern else self.body.encoder.layer
-        mode = recipe["mode"]
-        if mode == "partial":
-            blocks[-4:].requires_grad_(True)
-            if modern:
-                self.body.final_norm.requires_grad_(True)
-        elif mode == "full":
-            self.body.requires_grad_(True)
-            if getattr(self.body, "pooler", None) is not None:
-                self.body.pooler.requires_grad_(False)
-        elif mode == "lora":
-            if not modern:
-                raise ValueError("LoRA targets only validated for mmBERT")
-            for layer in blocks:
-                layer.attn.Wqkv = LoRA(layer.attn.Wqkv)
-                layer.attn.Wo = LoRA(layer.attn.Wo)
-        elif mode != "frozen":
-            raise ValueError(mode)
-        self.head = nn.Linear(self.body.config.hidden_size, 1)
+            if loading_info["missing_keys"] or loading_info["mismatched_keys"]:
+                raise ValueError(f"Не все параметры энкодера загружены. Подробности — {loading_info}")
+        encoder_model.add_module("body", base_encoder)
+        encoder_model.body.requires_grad_(False)
+        modern_encoder = hasattr(encoder_model.body, "layers")
+        encoder_layers = (
+            encoder_model.body.layers if modern_encoder else encoder_model.body.encoder.layer
+        )
+        run_mode = model_recipe["mode"]
+        if run_mode == "partial":
+            encoder_layers[-4:].requires_grad_(True)
+            if modern_encoder:
+                encoder_model.body.final_norm.requires_grad_(True)
+        elif run_mode == "full":
+            encoder_model.body.requires_grad_(True)
+            if getattr(encoder_model.body, "pooler", None) is not None:
+                encoder_model.body.pooler.requires_grad_(False)
+        elif run_mode == "lora":
+            if not modern_encoder:
+                raise ValueError("Слои LoRA проверены только для mmBERT.")
+            for linear_layer in encoder_layers:
+                linear_layer.attn.Wqkv = LoRA(linear_layer.attn.Wqkv)
+                linear_layer.attn.Wo = LoRA(linear_layer.attn.Wo)
+        elif run_mode != "frozen":
+            raise ValueError(f"Неизвестный режим обучения {run_mode}")
+        encoder_model.add_module("head", nn.Linear(encoder_model.body.config.hidden_size, 1))
 
-    def embeddings(self, docs):
-        x, mask, idx, valid = padded(docs, self.tokenize.pad, self.head.weight.device)
-        h = self.body(input_ids=x, attention_mask=mask).last_hidden_state.float()
-        mean = (h * mask[:, :, None]).sum(1) / mask.sum(1, keepdim=True)
-        cls = h[:, 0]
+    def embeddings(encoder_model, documents):
+        padded_tokens, attention_mask, window_indices, valid_mask = padded(
+            documents, encoder_model.tokenize.padding_id, encoder_model.head.weight.device
+        )
+        hidden_states = encoder_model.body(
+            input_ids=padded_tokens, attention_mask=attention_mask
+        ).last_hidden_state.float()
+        mean_embedding = (hidden_states * attention_mask[:, :, None]).sum(1) / attention_mask.sum(
+            1, keepdim=True
+        )
+        cls_embedding = hidden_states[:, 0]
 
-        def pool(z):
-            z = (z[idx] * valid[:, :, None]).sum(1) / valid.sum(1, keepdim=True)
-            return F.normalize(z, dim=-1) if self.recipe["mode"] == "frozen" else z
+        def pool(window_embeddings):
+            window_embeddings = (window_embeddings[window_indices] * valid_mask[:, :, None]).sum(
+                1
+            ) / valid_mask.sum(1, keepdim=True)
+            return (
+                F.normalize(window_embeddings, dim=-1)
+                if encoder_model.model_recipe["mode"] == "frozen"
+                else window_embeddings
+            )
 
-        return pool(mean), pool(cls)
+        return pool(mean_embedding), pool(cls_embedding)
 
-    def forward(self, docs):
-        features = self.embeddings(docs)[int(self.recipe["pool"] == "cls")]
-        return self.head(features).flatten().float()
+    def forward(encoder_model, documents):
+        features = encoder_model.embeddings(documents)[int(encoder_model.model_recipe["pool"] == "cls")]
+        return encoder_model.head(features).flatten().float()
 
-    def learned(self):
+    def learned(encoder_model):
         return {
-            k: p.detach().cpu().contiguous().clone()
-            for k, p in self.named_parameters()
-            if p.requires_grad
+            parameter_name: parameter.detach().cpu().contiguous().clone()
+            for parameter_name, parameter in encoder_model.named_parameters()
+            if parameter.requires_grad
         }
 
-    def restore(self, path):
-        weights = load_file(path)
-        keys = {k for k, p in self.named_parameters() if p.requires_grad}
-        if set(weights) != keys:
-            raise ValueError("Checkpoint parameters do not match recipe")
-        self.load_state_dict(weights, strict=False)
+    def restore(encoder_model, file_path):
+        model_weights = load_file(file_path)
+        lookup_keys = {
+            parameter_name
+            for parameter_name, parameter in encoder_model.named_parameters()
+            if parameter.requires_grad
+        }
+        if set(model_weights) != lookup_keys:
+            raise ValueError("Параметры весов не соответствуют конфигурации модели.")
+        encoder_model.load_state_dict(model_weights, strict=False)
 
 
 @torch.inference_mode()
-def infer(model, docs, batch=16, features=False):
-    model.eval()
-    if not docs:
+def infer(prediction_model, documents, batch_size=16, return_features=False):
+    prediction_model.eval()
+    if not documents:
         return np.array([])
-    order = sorted(range(len(docs)), key=lambda i: (len(docs[i]), max(map(len, docs[i]))))
-    results = []
-    for i in range(0, len(order), batch):
-        chunk = [docs[j] for j in order[i : i + batch]]
-        z = torch.stack(model.embeddings(chunk), 1) if features else model(chunk)
-        results.append(z.cpu().numpy())
-    return np.concatenate(results)[np.argsort(order)].astype(float)
+    sort_order = sorted(
+        range(len(documents)),
+        key=lambda row_index: (len(documents[row_index]), max(map(len, documents[row_index]))),
+    )
+    result_rows = []
+    for batch_start in range(0, len(sort_order), batch_size):
+        text_chunk = [
+            documents[document_index]
+            for document_index in sort_order[batch_start : batch_start + batch_size]
+        ]
+        batch_embeddings = (
+            torch.stack(prediction_model.embeddings(text_chunk), 1)
+            if return_features
+            else prediction_model(text_chunk)
+        )
+        result_rows.append(batch_embeddings.cpu().numpy())
+    return np.concatenate(result_rows)[np.argsort(sort_order)].astype(float)
 
 
 class TorchDetector:
-    def __init__(self, device="cuda", config=OUT / "selected.json"):
-        if device == "cuda" and not torch.cuda.is_available():
-            raise RuntimeError("CUDA unavailable. Check the NVIDIA driver and CUDA-enabled PyTorch.")
-        self.device = device
-        start = time.monotonic()
-        if device == "cuda":
+    def __init__(torch_detector, compute_device="cuda", config_path=results_dir / "selected.json"):
+        if compute_device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError(
+                "CUDA недоступна. Требуются драйвер NVIDIA и сборка PyTorch с поддержкой CUDA."
+            )
+        torch_detector.compute_device = compute_device
+        start_time = time.monotonic()
+        if compute_device == "cuda":
             torch.cuda.reset_peak_memory_stats()
-        self.cfg = json.loads(Path(config).read_text())
-        self.name = self.cfg["name"]
-        self.threshold = self.cfg["threshold"]
-        for file, expected in self.cfg["files"].items():
-            if not (ROOT / file).is_file():
+        torch_detector.model_config = json.loads(Path(config_path).read_text())
+        torch_detector.model_name = torch_detector.model_config["name"]
+        torch_detector.threshold = torch_detector.model_config["threshold"]
+        for file_path, expected in torch_detector.model_config["files"].items():
+            if not (project_root / file_path).is_file():
                 raise FileNotFoundError(
-                    f"Missing model file: {file}. Extract models/ from web_detector.zip "
-                    "into the project root (see README.md)."
+                    f"Не найден файл {file_path}. Требуются веса контрольной модели из web_detector.zip."
                 )
-            if digest(ROOT / file) != expected:
-                raise ValueError("Checksum mismatch: " + file)
-        self.model = Encoder(self.cfg["recipe"], restoring=True)
-        self.model.restore(OUT / (self.name + ".safetensors"))
-        self.model.to(device).eval()
-        sync(device)
-        self.load_s = time.monotonic() - start
-        self.tokens = self.windows = self.token_s = self.forward_s = 0
+            if digest(project_root / file_path) != expected:
+                raise ValueError("Контрольная сумма не совпадает для файла " + file_path)
+        torch_detector.prediction_model = Encoder(torch_detector.model_config["recipe"], restoring=True)
+        torch_detector.prediction_model.restore(
+            results_dir / (torch_detector.model_name + ".safetensors")
+        )
+        torch_detector.prediction_model.to(compute_device).eval()
+        sync(compute_device)
+        torch_detector.loading_seconds = time.monotonic() - start_time
+        torch_detector.token_count = torch_detector.window_count = torch_detector.token_seconds = (
+            torch_detector.forward_s
+        ) = 0
 
-    def predict(self, texts):
-        start = time.monotonic()
-        docs = self.model.tokenize(texts)
-        self.token_s += time.monotonic() - start
-        self.tokens += sum(len(w) for doc in docs for w in doc)
-        self.windows += sum(map(len, docs))
-        start = time.monotonic()
-        y = infer(self.model, docs)
-        self.forward_s += time.monotonic() - start
-        # No linguistic evidence in an empty document. A neutral logit is
-        # below the frozen operating threshold. The encoder sees BOS/EOS only.
-        for i, text in enumerate(texts):
-            if not text.strip():
-                y[i] = 0.0
-        return y
+    def predict(torch_detector, document_texts):
+        start_time = time.monotonic()
+        documents = torch_detector.prediction_model.tokenize(document_texts)
+        torch_detector.token_seconds += time.monotonic() - start_time
+        torch_detector.token_count += sum(
+            len(token_window) for document in documents for token_window in document
+        )
+        torch_detector.window_count += sum(map(len, documents))
+        start_time = time.monotonic()
+        prediction_scores = infer(torch_detector.prediction_model, documents)
+        torch_detector.forward_s += time.monotonic() - start_time
+        # Пустой текст получает нулевую оценку.
+        for row_index, document_text in enumerate(document_texts):
+            if not document_text.strip():
+                prediction_scores[row_index] = 0.0
+        return prediction_scores
 
-    def profile(self):
+    def profile(torch_detector):
         return dict(
-            model=self.name,
+            model=torch_detector.model_name,
             torch=torch.__version__,
             cuda=torch.version.cuda,
-            device=torch.cuda.get_device_name() if self.device == "cuda" else "cpu",
-            vram_mib=torch.cuda.max_memory_allocated() / 2**20 if self.device == "cuda" else 0,
-            reserved_mib=torch.cuda.max_memory_reserved() / 2**20 if self.device == "cuda" else 0,
-            load_s=self.load_s,
-            tokenization_s=self.token_s,
-            forward_s=self.forward_s,
-            tokens=self.tokens,
-            windows=self.windows,
-            tokens_s=self.tokens / max(1e-9, self.forward_s),
+            device=torch.cuda.get_device_name() if torch_detector.compute_device == "cuda" else "cpu",
+            vram_mib=torch.cuda.max_memory_allocated() / 2**20
+            if torch_detector.compute_device == "cuda"
+            else 0,
+            reserved_mib=torch.cuda.max_memory_reserved() / 2**20
+            if torch_detector.compute_device == "cuda"
+            else 0,
+            load_s=torch_detector.loading_seconds,
+            tokenization_s=torch_detector.token_seconds,
+            forward_s=torch_detector.forward_s,
+            tokens=torch_detector.token_count,
+            windows=torch_detector.window_count,
+            tokens_s=torch_detector.token_count / max(1e-9, torch_detector.forward_s),
         )

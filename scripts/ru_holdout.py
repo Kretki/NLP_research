@@ -1,4 +1,4 @@
-"""Russian out-of-source control. This subset must never enter fitting."""
+"""Отложенная русскоязычная выборка."""
 
 import argparse
 import re
@@ -6,60 +6,81 @@ from difflib import SequenceMatcher
 
 import pyarrow.parquet as pq
 
-from detector.data import PROC, RAW, SEED, clean, domain, lang, read, record, sha, shingles, write
+from detector.data import (
+    clean,
+    domain,
+    lang,
+    processed_dir,
+    random_seed,
+    raw_data_dir,
+    read,
+    record,
+    sha,
+    shingles,
+    write,
+)
 from scripts.assemble import audit, prose
 
-ORIG = PROC / "ru_originals.jsonl"
-GENERATED = RAW / "ru_generated"
-MODEL = "Qwen3-4B"
+originals_path = processed_dir / "ru_originals.jsonl"
+generation_dir = raw_data_dir / "ru_generated"
+generator_name = "Qwen3-4B"
 
 
 def previous():
     return [
-        r
-        for source in ["pairs", "gpu_pairs", "web", "fresh_web"]
-        for r in read(PROC / (source + ".jsonl"))
+        document_record
+        for source_name in ["pairs", "gpu_pairs", "web", "fresh_web"]
+        for document_record in read(processed_dir / (source_name + ".jsonl"))
     ]
 
 
 def prepare():
-    rows = previous()
-    occupied = {domain(r["source_url"]) for r in rows}
-    seen = set().union(*(shingles(r["text"]) for r in rows))
-    chosen = []
-    file = pq.ParquetFile(next((RAW / "fw2").rglob("*.parquet")))
-    for i, x in enumerate(file.read().to_pylist()):
-        if not "2017" <= x["date"] < "2020" or x["language_score"] < 0.97:
+    document_rows = previous()
+    occupied = {domain(document_record["source_url"]) for document_record in document_rows}
+    seen_ids = set().union(*(shingles(document_record["text"]) for document_record in document_rows))
+    chosen_rows = []
+    parquet_file = pq.ParquetFile(next((raw_data_dir / "fw2").rglob("*.parquet")))
+    for row_index, source_record in enumerate(parquet_file.read().to_pylist()):
+        if not "2017" <= source_record["date"] < "2020" or source_record["language_score"] < 0.97:
             continue
-        d = domain(x["url"])
-        if not d or d in occupied or "wiki" in d:
+        site_domain = domain(source_record["url"])
+        if not site_domain or site_domain in occupied or "wiki" in site_domain:
             continue
-        s = prose(x["text"])
+        document_text = prose(source_record["text"])
         if (
-            not 520 < len(s) < 970
-            or not s.endswith((".", "!", "?"))
-            or lang(s) != "ru"
-            or not clean(s)
-            or len(re.findall(r"[.!?] ", s)) < 4
+            not 520 < len(document_text) < 970
+            or not document_text.endswith((".", "!", "?"))
+            or lang(document_text) != "ru"
+            or not clean(document_text)
+            or len(re.findall(r"[.!?] ", document_text)) < 4
         ):
             continue
         if re.search(
             r"(?i)купить|доставк|корзин|заявк|зарегистр|комментари|подробн|читать далее|каталог|интернет-магазин|оплата|скачать|отзывы|прода[ём]|^[^а-яА-Я]*\d",
-            s,
+            document_text,
         ):
             continue
-        sig = shingles(s)
-        if not sig or len(sig & seen) > 0.15 * len(sig):
+        text_shingles = shingles(document_text)
+        if not text_shingles or len(text_shingles & seen_ids) > 0.15 * len(text_shingles):
             continue
-        occupied.add(d)
-        seen.update(sig)
-        item = record("fineweb-2/rus_Cyrl", i, x["url"], s, "ru_new", x["date"])
-        item.update(warc_id=x["id"], dump=x["dump"])
-        chosen.append(item)
-    selected = sorted(chosen, key=lambda r: sha(str(SEED) + r["id"]))[:128]
+        occupied.add(site_domain)
+        seen_ids.update(text_shingles)
+        data_item = record(
+            "fineweb-2/rus_Cyrl",
+            row_index,
+            source_record["url"],
+            document_text,
+            "ru_new",
+            source_record["date"],
+        )
+        data_item.update(warc_id=source_record["id"], dump=source_record["dump"])
+        chosen_rows.append(data_item)
+    selected = sorted(
+        chosen_rows, key=lambda document_record: sha(str(random_seed) + document_record["id"])
+    )[:128]
     assert len(selected) == 128
-    write(ORIG, selected)
-    print("Selected", len(selected), "of", len(chosen))
+    write(originals_path, selected)
+    print("Selected", len(selected), "of", len(chosen_rows))
 
 
 def generate():
@@ -68,12 +89,12 @@ def generate():
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    GENERATED.mkdir(exist_ok=True)
-    path = "models/base/" + MODEL
-    tok = AutoTokenizer.from_pretrained(path, local_files_only=True, padding_side="left")
-    model = (
+    generation_dir.mkdir(exist_ok=True)
+    model_path = "models/base/" + generator_name
+    tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=True, padding_side="left")
+    prediction_model = (
         AutoModelForCausalLM.from_pretrained(
-            path,
+            model_path,
             dtype=torch.bfloat16,
             use_kernels=False,
             local_files_only=True,
@@ -83,124 +104,148 @@ def generate():
         .eval()
         .cuda()
     )
-    rows = sorted(read(ORIG), key=lambda r: len(r["text"]))
-    for i in range(0, len(rows), 32):
-        file = GENERATED / f"{i:04d}.jsonl"
-        batch = rows[i : i + 32]
-        if file.exists():
-            assert [r["parent_id"] for r in read(file)] == [r["id"] for r in batch]
+    document_rows = sorted(
+        read(originals_path), key=lambda document_record: len(document_record["text"])
+    )
+    for batch_start in range(0, len(document_rows), 32):
+        output_path = generation_dir / f"{batch_start:04d}.jsonl"
+        batch_records = document_rows[batch_start : batch_start + 32]
+        if output_path.exists():
+            assert [document_record["parent_id"] for document_record in read(output_path)] == [
+                document_record["id"] for document_record in batch_records
+            ]
             continue
-        start = time.monotonic()
-        prompts = []
-        for j, r in enumerate(batch):
-            msg = [
+        start_time = time.monotonic()
+        prompt_texts = []
+        for item_index, document_record in enumerate(batch_records):
+            generation_prompt = [
                 "Напиши новую версию для публикации на том же сайте. Сохрани стиль и объём.",
                 "Полностью перепиши фрагмент для широкой аудитории. Сохрани длину и точку зрения автора.",
                 "Изложи этот текст по-другому, не меняя стиль, смысл и длину.",
-            ][j % 3]
-            msg += (
+            ][item_index % 3]
+            generation_prompt += (
                 " Замени начало, лексику и синтаксис каждого предложения. Не добавляй факты. Выведи только новый текст на русском, без пояснений и заголовка.\n\n"
-                + r["text"]
+                + document_record["text"]
             )
-            prompts.append(
-                tok.apply_chat_template(
-                    [dict(role="user", content=msg)],
+            prompt_texts.append(
+                tokenizer.apply_chat_template(
+                    [dict(role="user", content=generation_prompt)],
                     tokenize=False,
                     enable_thinking=False,
                     add_generation_prompt=True,
                 )
             )
-        x = tok(prompts, padding=True, add_special_tokens=False, return_tensors="pt").to("cuda")
-        params = dict(
+        model_inputs = tokenizer(
+            prompt_texts, padding=True, add_special_tokens=False, return_tensors="pt"
+        ).to("cuda")
+        parameters = dict(
             max_new_tokens=365,
             do_sample=True,
-            temperature=[0.75, 0.85][(i // 32) % 2],
+            temperature=[0.75, 0.85][(batch_start // 32) % 2],
             top_p=0.93,
-            pad_token_id=tok.pad_token_id,
+            pad_token_id=tokenizer.pad_token_id,
         )
-        torch.manual_seed(SEED + i)
+        torch.manual_seed(random_seed + batch_start)
         with torch.inference_mode():
-            ids = model.generate(**x, **params)[:, x["input_ids"].shape[1] :]
-        answers = tok.batch_decode(ids, skip_special_tokens=True)
+            generated_ids = prediction_model.generate(**model_inputs, **parameters)[
+                :, model_inputs["input_ids"].shape[1] :
+            ]
+        answer_texts = tokenizer.batch_decode(generated_ids, skip_special_tokens=True)
         write(
-            file,
+            output_path,
             [
                 dict(
-                    parent_id=r["id"],
-                    generator=MODEL,
-                    seed=SEED + i,
-                    prompt=p,
-                    raw=y,
-                    generation_parameters=params,
+                    parent_id=document_record["id"],
+                    generator=generator_name,
+                    seed=random_seed + batch_start,
+                    prompt=prompt_text,
+                    raw=generated_text,
+                    generation_parameters=parameters,
                 )
-                for r, p, y in zip(batch, prompts, answers, strict=True)
+                for document_record, prompt_text, generated_text in zip(
+                    batch_records, prompt_texts, answer_texts, strict=True
+                )
             ],
         )
         print(
-            i,
-            time.monotonic() - start,
-            int((ids != tok.pad_token_id).sum()),
+            batch_start,
+            time.monotonic() - start_time,
+            int((generated_ids != tokenizer.pad_token_id).sum()),
             torch.cuda.max_memory_allocated() // 2**20,
             flush=True,
         )
 
 
 def build():
-    orig = {r["id"]: r for r in read(ORIG)}
-    out = []
-    seen = {sha(r["text"].casefold()) for r in orig.values()}
-    for file in sorted(GENERATED.glob("*.jsonl")):
-        for x in read(file):
-            r = orig[x["parent_id"]]
-            s = prose(x["raw"])
+    original_text = {document_record["id"]: document_record for document_record in read(originals_path)}
+    output_rows = []
+    seen_ids = {sha(document_record["text"].casefold()) for document_record in original_text.values()}
+    for file_path in sorted(generation_dir.glob("*.jsonl")):
+        for generated_record in read(file_path):
+            document_record = original_text[generated_record["parent_id"]]
+            cleaned_text = prose(generated_record["raw"])
             if (
-                not 0.65 <= len(s) / len(r["text"]) <= 1.45
-                or lang(s) != "ru"
-                or not s.endswith((".", "?", "!", "»"))
+                not 0.65 <= len(cleaned_text) / len(document_record["text"]) <= 1.45
+                or lang(cleaned_text) != "ru"
+                or not cleaned_text.endswith((".", "?", "!", "»"))
             ):
                 continue
             if (
                 re.search(
                     r"(?i)^вот |^(конечно|новая версия|переписанный)|не могу|исходный текст|<\||</?think|\ufffd|[一-龥]",
-                    s,
+                    cleaned_text,
                 )
-                or sha(s.casefold()) in seen
+                or sha(cleaned_text.casefold()) in seen_ids
             ):
                 continue
-            sim = SequenceMatcher(
-                None, r["text"].lower().split(), s.lower().split(), autojunk=False
+            similarity_score = SequenceMatcher(
+                None,
+                document_record["text"].lower().split(),
+                cleaned_text.lower().split(),
+                autojunk=False,
             ).ratio()
-            if sim > 0.85 or len(shingles(s)) < 0.87 * (len(s.split()) - 3):
+            if similarity_score > 0.85 or len(shingles(cleaned_text)) < 0.87 * (
+                len(cleaned_text.split()) - 3
+            ):
                 continue
-            child = dict(
-                r,
-                id=sha(MODEL + r["id"])[:18],
+            child_node = dict(
+                document_record,
+                id=sha(generator_name + document_record["id"])[:18],
                 label=1,
-                text=s,
-                text_hash=sha(s),
-                length_chars=len(s),
-                generator=MODEL,
+                text=cleaned_text,
+                text_hash=sha(cleaned_text),
+                length_chars=len(cleaned_text),
+                generator=generator_name,
                 generator_family="Qwen",
                 generation_type="rewrite",
-                generation_parameters=x["generation_parameters"],
-                prompt_id=sha(x["prompt"]),
-                provenance=str(file),
+                generation_parameters=generated_record["generation_parameters"],
+                prompt_id=sha(generated_record["prompt"]),
+                provenance=str(file_path),
                 label_confidence="controlled",
-                parent_id=r["id"],
-                similarity=round(sim, 4),
+                parent_id=document_record["id"],
+                similarity=round(similarity_score, 4),
             )
-            seen.add(sha(s.casefold()))
-            out.extend([r, child])
-    assert len(out) > 0
-    # fresh web and fresh Phi share some controls, both with split=fresh.
-    audit(out + previous())
-    write(PROC / "ru_pairs.jsonl", out)
-    write("data/manifests/ru_pairs.jsonl", [{k: v for k, v in r.items() if k != "text"} for r in out])
-    print("accepted", len(out) // 2)
+            seen_ids.add(sha(cleaned_text.casefold()))
+            output_rows.extend([document_record, child_node])
+    assert len(output_rows) > 0
+    audit(output_rows + previous())
+    write(processed_dir / "ru_pairs.jsonl", output_rows)
+    write(
+        "data/manifests/ru_pairs.jsonl",
+        [
+            {
+                field_name: field_value
+                for field_name, field_value in document_record.items()
+                if field_name != "text"
+            }
+            for document_record in output_rows
+        ],
+    )
+    print("accepted", len(output_rows) // 2)
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["prepare", "generate", "build"])
-    a = p.parse_args()
-    {"prepare": prepare, "generate": generate, "build": build}[a.action]()
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("action", choices=["prepare", "generate", "build"])
+    arguments = argument_parser.parse_args()
+    {"prepare": prepare, "generate": generate, "build": build}[arguments.action]()

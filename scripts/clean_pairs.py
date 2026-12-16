@@ -1,5 +1,3 @@
-"""Validate the new corpus without using any detector outputs."""
-
 import argparse
 import collections
 import re
@@ -7,111 +5,152 @@ from difflib import SequenceMatcher
 
 from detector.data import lang, read, sha, shingles, write
 from scripts.assemble import prose
-from scripts.corpus import B, D, M, previous
+from scripts.corpus import dataset_dir, generated_dir, manifest_dir, previous
 
 
-def quality(x, r):
-    s = prose(re.sub(r"<think>.*?</think>", "", x["raw"], flags=re.S | re.I))
-    if not s or not 0.63 <= len(s) / len(r["text"]) <= 1.50:
+def quality(generated_record, document_record):
+    cleaned_text = prose(re.sub(r"<think>.*?</think>", "", generated_record["raw"], flags=re.S | re.I))
+    if not cleaned_text or not 0.63 <= len(cleaned_text) / len(document_record["text"]) <= 1.50:
         return "length", None
-    if not s.endswith((".", "?", "!", "»", '"', "”")) or "\ufffd" in s or lang(s) != r["lang"]:
+    if (
+        not cleaned_text.endswith((".", "?", "!", "»", '"', "”"))
+        or "\ufffd" in cleaned_text
+        or lang(cleaned_text) != document_record["lang"]
+    ):
         return "format", None
     if re.search(
         r"(?i)^(вот |конечно|новая версия|переписанный|sure[,!. ]|certainly|here('s| is| are)|sorry|i cannot|as an ai)|не могу|исходный текст|<\||</?think|\[INST\]|[一-龥]|\x60{3}|rewritten (version|text|passage)|provided text|https?://",
-        s,
+        cleaned_text,
     ):
         return "boilerplate", None
-    sim = SequenceMatcher(None, r["text"].lower().split(), s.lower().split(), autojunk=False).ratio()
-    if sim > 0.85:
+    similarity_score = SequenceMatcher(
+        None, document_record["text"].lower().split(), cleaned_text.lower().split(), autojunk=False
+    ).ratio()
+    if similarity_score > 0.85:
         return "copy", None
-    if len(shingles(s)) < 0.84 * (len(s.split()) - 3):
+    if len(shingles(cleaned_text)) < 0.84 * (len(cleaned_text.split()) - 3):
         return "repeat", None
-    assert x["generator"] == r["assigned"]
-    family = {"Qwen3-4B": "Qwen", "SmolLM3-3B": "SmolLM", "Phi-4-mini-instruct": "Phi"}[r["assigned"]]
+    assert generated_record["generator"] == document_record["assigned"]
+    model_family = {"Qwen3-4B": "Qwen", "SmolLM3-3B": "SmolLM", "Phi-4-mini-instruct": "Phi"}[
+        document_record["assigned"]
+    ]
     return "accept", dict(
-        r,
-        id=sha(r["id"] + r["assigned"])[:18],
-        text=s,
-        text_hash=sha(s),
-        length_chars=len(s),
+        document_record,
+        id=sha(document_record["id"] + document_record["assigned"])[:18],
+        text=cleaned_text,
+        text_hash=sha(cleaned_text),
+        length_chars=len(cleaned_text),
         label=1,
-        generator=r["assigned"],
-        generator_family=family,
+        generator=document_record["assigned"],
+        generator_family=model_family,
         generation_type="rewrite",
-        generation_parameters=x["generation_parameters"],
+        generation_parameters=generated_record["generation_parameters"],
         provenance="local/detector",
         label_confidence="controlled",
-        parent_id=r["id"],
-        prompt_id=sha(x["prompt"]),
-        similarity=round(sim, 4),
+        parent_id=document_record["id"],
+        prompt_id=sha(generated_record["prompt"]),
+        similarity=round(similarity_score, 4),
     )
 
 
-def build(mode):
-    raw = list(read(D / "originals.jsonl"))
-    parents = {r["id"]: r for r in raw if r["assigned"]}
-    counts = collections.Counter()
-    done = set()
-    out = [r for r in raw if r["assigned"] is None]
-    seen = {sha(r["text"].casefold()) for r in raw}
-    for path in sorted(B.glob("*.jsonl")):
-        for x in read(path):
-            h = parents[x["parent_id"]]
-            assert h["id"] not in done
-            done.add(h["id"])
-            reason, g = quality(x, h)
-            if g is not None:
-                key = sha(g["text"].casefold())
-                if key in seen:
-                    reason = "duplicate"
+def build(run_mode):
+    raw_records = list(read(dataset_dir / "originals.jsonl"))
+    parent_records = {
+        candidate_record["id"]: candidate_record
+        for candidate_record in raw_records
+        if candidate_record["assigned"]
+    }
+    frequency_counts = collections.Counter()
+    completed_ids = set()
+    output_rows = [
+        candidate_record for candidate_record in raw_records if candidate_record["assigned"] is None
+    ]
+    seen_hashes = {sha(candidate_record["text"].casefold()) for candidate_record in raw_records}
+    for file_path in sorted(generated_dir.glob("*.jsonl")):
+        for generated_record in read(file_path):
+            human_source = parent_records[generated_record["parent_id"]]
+            assert human_source["id"] not in completed_ids
+            completed_ids.add(human_source["id"])
+            rejection_reason, quality_check = quality(generated_record, human_source)
+            if quality_check is not None:
+                lookup_key = sha(quality_check["text"].casefold())
+                if lookup_key in seen_hashes:
+                    rejection_reason = "duplicate"
                 else:
-                    g["provenance"] = str(path)
-                    out.extend([h, g])
-                    seen.add(key)
-            counts[(h["lang"], h["split"], reason)] += 1
-    print(len(done), "of", len(parents), sorted(counts.items()), flush=True)
-    if mode == "pilot":
+                    quality_check["provenance"] = str(file_path)
+                    output_rows.extend([human_source, quality_check])
+                    seen_hashes.add(lookup_key)
+            frequency_counts[(human_source["lang"], human_source["split"], rejection_reason)] += 1
+    print(len(completed_ids), "of", len(parent_records), sorted(frequency_counts.items()), flush=True)
+    if run_mode == "pilot":
         return
-    if mode == "train":
-        assert all(r["id"] in done for r in parents.values() if r["split"] != "test")
-        out = [r for r in out if not r["split"].startswith("test")]
+    if run_mode == "train":
+        assert all(
+            candidate_record["id"] in completed_ids
+            for candidate_record in parent_records.values()
+            if candidate_record["split"] != "test"
+        )
+        output_rows = [
+            candidate_record
+            for candidate_record in output_rows
+            if not candidate_record["split"].startswith("test")
+        ]
     else:
-        assert set(parents) == done
-    # Inverted index of 4-word shingles. Within one split allow close
-    # human-rewrite pairs, while rejecting duplicates across families of texts.
-    old = list(previous())
-    hashes = {sha(r["text"].casefold()) for r in old}
+        assert set(parent_records) == completed_ids
+    # Сравнение четырёхграмм между группами.
+    previous_value = list(previous())
+    text_hashes = {sha(candidate_record["text"].casefold()) for candidate_record in previous_value}
     inverted = collections.defaultdict(list)
-    sizes = {}
+    group_sizes = {}
 
-    def index(r):
-        sig = shingles(r["text"])
-        for g in sig:
-            inverted[g].append(r["id"])
-        sizes[r["id"]] = (r["source_document_id"], len(sig))
+    def index(document_record):
+        signature = shingles(document_record["text"])
+        for word_shingle in signature:
+            inverted[word_shingle].append(document_record["id"])
+        group_sizes[document_record["id"]] = (document_record["source_document_id"], len(signature))
 
-    for r in {x["id"]: x for x in old}.values():
-        index(r)
-    for r in out:
-        key = sha(r["text"].casefold())
-        assert key not in hashes
-        hashes.add(key)
-        sig = shingles(r["text"])
-        hits = collections.Counter(k for g in sig for k in inverted.get(g, ()))
-        for k, n in hits.items():
-            parent, length = sizes[k]
-            if parent != r["source_document_id"] and n > 0.5 * min(len(sig), length):
-                raise ValueError((k, r["id"]))
-        index(r)
-    assert len({r["id"] for r in out}) == len(out)
-    if mode == "final" and (D / "train.jsonl").exists():
-        assert [x for x in out if not x["split"].startswith("test")] == list(read(D / "train.jsonl"))
-    write(D / (mode + ".jsonl"), out)
-    write(M / (mode + ".jsonl"), [{k: v for k, v in x.items() if k != "text"} for x in out])
-    print("verified", len(out), flush=True)
+    for candidate_record in {
+        generated_record["id"]: generated_record for generated_record in previous_value
+    }.values():
+        index(candidate_record)
+    for candidate_record in output_rows:
+        lookup_key = sha(candidate_record["text"].casefold())
+        assert lookup_key not in text_hashes
+        text_hashes.add(lookup_key)
+        signature = shingles(candidate_record["text"])
+        match_count = collections.Counter(
+            matching_id for word_shingle in signature for matching_id in inverted.get(word_shingle, ())
+        )
+        for matching_id, overlap_count in match_count.items():
+            parent_record, text_length = group_sizes[matching_id]
+            if parent_record != candidate_record["source_document_id"] and overlap_count > 0.5 * min(
+                len(signature), text_length
+            ):
+                raise ValueError(f"Найдены близкие копии {matching_id} и {candidate_record['id']}")
+        index(candidate_record)
+    assert len({candidate_record["id"] for candidate_record in output_rows}) == len(output_rows)
+    if run_mode == "final" and (dataset_dir / "train.jsonl").exists():
+        assert [
+            generated_record
+            for generated_record in output_rows
+            if not generated_record["split"].startswith("test")
+        ] == list(read(dataset_dir / "train.jsonl"))
+    write(dataset_dir / (run_mode + ".jsonl"), output_rows)
+    write(
+        manifest_dir / (run_mode + ".jsonl"),
+        [
+            {
+                matching_id: field_value
+                for matching_id, field_value in generated_record.items()
+                if matching_id != "text"
+            }
+            for generated_record in output_rows
+        ],
+    )
+    print("verified", len(output_rows), flush=True)
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["pilot", "train", "final"])
-    build(p.parse_args().mode)
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("mode", choices=["pilot", "train", "final"])
+    build(argument_parser.parse_args().mode)

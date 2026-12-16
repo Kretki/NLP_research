@@ -9,47 +9,63 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from detector.data import PROC, read, sha
-from detector.torch_model import OUT, TorchDetector, digest, segments
+from detector.data import processed_dir, read, sha
+from detector.torch_model import TorchDetector, digest, results_dir, segments
 from predict import predict
 
 
 class WindowTests(unittest.TestCase):
-    def test_positions(self):
-        for size in (0, 1, 7, 190, 191, 383, 570, 571, 650000):
-            for limit in [1, 2, 3]:
-                span = segments(size, 190, limit)
-                self.assertTrue(1 <= len(span) <= limit)
-                self.assertTrue(
-                    all(0 <= s.start <= s.stop <= size and s.stop - s.start <= 190 for s in span)
+    def test_positions(test_case):
+        for input_size in (0, 1, 7, 190, 191, 383, 570, 571, 650000):
+            for max_count in [1, 2, 3]:
+                token_span = segments(input_size, 190, max_count)
+                test_case.assertTrue(1 <= len(token_span) <= max_count)
+                test_case.assertTrue(
+                    all(
+                        0 <= text_slice.start <= text_slice.stop <= input_size
+                        and text_slice.stop - text_slice.start <= 190
+                        for text_slice in token_span
+                    )
                 )
-                self.assertTrue(all(a.stop <= b.start for a, b in zip(span, span[1:])))
-                self.assertEqual(span[0].start, 0)
-                if limit > 1:
-                    self.assertEqual(span[-1].stop, size)
-                self.assertEqual(sum(s.stop - s.start for s in span), min(size, limit * 190))
+                test_case.assertTrue(
+                    all(
+                        previous_slice.stop <= next_slice.start
+                        for previous_slice, next_slice in zip(token_span, token_span[1:])
+                    )
+                )
+                test_case.assertEqual(token_span[0].start, 0)
+                if max_count > 1:
+                    test_case.assertEqual(token_span[-1].stop, input_size)
+                test_case.assertEqual(
+                    sum(text_slice.stop - text_slice.start for text_slice in token_span),
+                    min(input_size, max_count * 190),
+                )
 
 
-@unittest.skipUnless((OUT / "selected.json").exists(), "requires frozen GPU trial")
+@unittest.skipUnless(
+    (results_dir / "selected.json").exists(), "Нужна сохранённая модель из эксперимента на GPU"
+)
 class OfflineTorch(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
-        cls.device = "cuda" if torch.cuda.is_available() else "cpu"
+    def setUpClass(test_class):
+        test_class.compute_device = "cuda" if torch.cuda.is_available() else "cpu"
         with (
             patch.object(socket, "getaddrinfo", side_effect=AssertionError),
             patch.object(socket.socket, "connect", side_effect=AssertionError),
         ):
-            cls.model = TorchDetector(cls.device)
+            test_class.prediction_model = TorchDetector(test_class.compute_device)
 
-    def test_deployment(self):
-        d = self.model
-        self.assertEqual(next(d.model.parameters()).device.type, self.device)
-        self.assertFalse(d.model.training)
-        self.assertEqual(d.model.body.config._attn_implementation, "sdpa")
-        if self.device == "cuda":
-            self.assertGreater(torch.cuda.max_memory_allocated(), 0)
+    def test_deployment(test_case):
+        detector_model = test_case.prediction_model
+        test_case.assertEqual(
+            next(detector_model.prediction_model.parameters()).device.type, test_case.compute_device
+        )
+        test_case.assertFalse(detector_model.prediction_model.training)
+        test_case.assertEqual(detector_model.prediction_model.body.config._attn_implementation, "sdpa")
+        if test_case.compute_device == "cuda":
+            test_case.assertGreater(torch.cuda.max_memory_allocated(), 0)
 
-    def test_unicode_bounds_offline(self):
+    def test_unicode_bounds_offline(test_case):
         examples = [
             "",
             "\n",
@@ -66,73 +82,88 @@ class OfflineTorch(unittest.TestCase):
             patch.object(socket, "getaddrinfo", side_effect=AssertionError),
             patch.object(socket.socket, "connect", side_effect=AssertionError),
         ):
-            d = self.model
-            self.assertEqual(d.predict([]).size, 0)
-            docs = d.model.tokenize(examples)
-            self.assertEqual(docs[5], docs[6])
-            self.assertTrue(
+            detector_model = test_case.prediction_model
+            test_case.assertEqual(detector_model.predict([]).size, 0)
+            documents = detector_model.prediction_model.tokenize(examples)
+            test_case.assertEqual(documents[5], documents[6])
+            test_case.assertTrue(
                 all(
-                    1 <= len(doc) <= d.cfg["recipe"]["windows"] and all(len(w) <= 192 for w in doc)
-                    for doc in docs
+                    1 <= len(document) <= detector_model.model_config["recipe"]["windows"]
+                    and all(len(window_tokens) <= 192 for window_tokens in document)
+                    for document in documents
                 )
             )
-            a = d.predict(examples)
-            b = d.predict(examples)
-            self.assertTrue(np.isfinite(a).all())
-            np.testing.assert_array_equal(a[:2], [0.0, 0.0])
-            self.assertLess(a[0], d.threshold)
-            np.testing.assert_allclose(a, b, rtol=0, atol=0.001)
-            np.testing.assert_array_equal(a >= d.threshold, b >= d.threshold)
+            first_scores = detector_model.predict(examples)
+            second_scores = detector_model.predict(examples)
+            test_case.assertTrue(np.isfinite(first_scores).all())
+            np.testing.assert_array_equal(first_scores[:2], [0.0, 0.0])
+            test_case.assertLess(first_scores[0], detector_model.threshold)
+            np.testing.assert_allclose(first_scores, second_scores, rtol=0, atol=0.001)
+            np.testing.assert_array_equal(
+                first_scores >= detector_model.threshold, second_scores >= detector_model.threshold
+            )
 
-    def test_input_only(self):
-        with tempfile.TemporaryDirectory() as td:
-            a, b = Path(td) / "test", Path(td) / "out"
-            rows = [
+    def test_input_only(test_case):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            input_path, output_path = Path(temporary_dir) / "test", Path(temporary_dir) / "out"
+            document_rows = [
                 dict(
-                    id=f'"тест,{i}',
+                    id=f'"тест,{row_index}',
                     text="Длинная дорога домой.",
-                    url=str(i),
-                    label=i % 2,
-                    generator=str(i),
+                    url=str(row_index),
+                    label=row_index % 2,
+                    generator=str(row_index),
                 )
-                for i in range(35)
+                for row_index in range(35)
             ]
-            a.write_text("".join(json.dumps(r) + "\n" for r in rows))
-            predict(a, b, self.model)
-            with b.open() as f:
-                data = list(csv.DictReader(f))
-            self.assertEqual([r["id"] for r in rows], [r["id"] for r in data])
-            self.assertEqual(len({r["pred"] for r in data}), 1)
-            self.assertLessEqual(np.ptp([float(r["score"]) for r in data]), 1e-3)
-            original = b.read_bytes()
-            a.write_text(a.read_text() * 2)
-            with self.assertRaises(ValueError):
-                predict(a, b, self.model)
-            self.assertEqual(original, b.read_bytes())
+            input_path.write_text(
+                "".join(json.dumps(document_record) + "\n" for document_record in document_rows)
+            )
+            predict(input_path, output_path, test_case.prediction_model)
+            with output_path.open() as input_stream:
+                input_data = list(csv.DictReader(input_stream))
+            test_case.assertEqual(
+                [document_record["id"] for document_record in document_rows],
+                [document_record["id"] for document_record in input_data],
+            )
+            test_case.assertEqual(len({document_record["pred"] for document_record in input_data}), 1)
+            test_case.assertLessEqual(
+                np.ptp([float(document_record["score"]) for document_record in input_data]), 1e-3
+            )
+            original = output_path.read_bytes()
+            input_path.write_text(input_path.read_text() * 2)
+            with test_case.assertRaises(ValueError):
+                predict(input_path, output_path, test_case.prediction_model)
+            test_case.assertEqual(original, output_path.read_bytes())
 
-    def test_integrity(self):
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "bad.json"
-            conf = dict(self.model.cfg)
-            conf["files"] = {next(iter(conf["files"])): "0" * 64}
-            path.write_text(json.dumps(conf))
-            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
-                TorchDetector("cpu", config=path)
+    def test_integrity(test_case):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            file_path = Path(temporary_dir) / "bad.json"
+            confidence_level = dict(test_case.prediction_model.model_config)
+            confidence_level["files"] = {next(iter(confidence_level["files"])): "0" * 64}
+            file_path.write_text(json.dumps(confidence_level))
+            with test_case.assertRaisesRegex(ValueError, "Контрольная сумма не совпадает"):
+                TorchDetector("cpu", config_path=file_path)
 
-    @unittest.skipUnless((PROC / "ru_pairs.jsonl").exists(), "requires local datasets")
-    def test_freeze_and_groups(self):
-        for file, h in self.model.cfg["datasets"].items():
-            self.assertEqual(digest(file), h)
-        seen = {}
-        for name in ["pairs", "gpu_pairs", "ru_pairs", "web", "fresh_web", "beemo"]:
-            for r in read(PROC / (name + ".jsonl")):
-                self.assertEqual(sha(r["text"]), r["text_hash"])
-                for key in ["text_hash", "source_document_id"]:
-                    self.assertEqual(seen.setdefault((key, r[key]), r["split"]), r["split"])
-                if r["generator"] == "Phi-4-mini-instruct":
-                    self.assertEqual(r["split"], "fresh")
-                if name in ["fresh_web", "ru_pairs"] and not r["label"]:
-                    self.assertLess(r["crawl_date"], "2020")
+    @unittest.skipUnless((processed_dir / "ru_pairs.jsonl").exists(), "Нужны локальные выборки")
+    def test_freeze_and_groups(test_case):
+        for file_path, expected_hash in test_case.prediction_model.model_config["datasets"].items():
+            test_case.assertEqual(digest(file_path), expected_hash)
+        seen_ids = {}
+        for model_name in ["pairs", "gpu_pairs", "ru_pairs", "web", "fresh_web", "beemo"]:
+            for document_record in read(processed_dir / (model_name + ".jsonl")):
+                test_case.assertEqual(sha(document_record["text"]), document_record["text_hash"])
+                for lookup_key in ["text_hash", "source_document_id"]:
+                    test_case.assertEqual(
+                        seen_ids.setdefault(
+                            (lookup_key, document_record[lookup_key]), document_record["split"]
+                        ),
+                        document_record["split"],
+                    )
+                if document_record["generator"] == "Phi-4-mini-instruct":
+                    test_case.assertEqual(document_record["split"], "fresh")
+                if model_name in ["fresh_web", "ru_pairs"] and not document_record["label"]:
+                    test_case.assertLess(document_record["crawl_date"], "2020")
 
 
 if __name__ == "__main__":

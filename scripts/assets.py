@@ -1,4 +1,4 @@
-"""Reacquire or verify public assets by immutable revision. Never part of inference."""
+"""Проверка ревизий и контрольных сумм."""
 
 import argparse
 import hashlib
@@ -7,7 +7,7 @@ import shutil
 import time
 from pathlib import Path
 
-ITEMS = [
+download_sources = [
     (
         "allenai/c4",
         "1588ec454efa1a09f29cd18ddd04fe05fc8653a2",
@@ -82,10 +82,10 @@ ITEMS = [
 
 
 def run():
-    p = argparse.ArgumentParser()
-    p.add_argument("--download", action="store_true")
-    a = p.parse_args()
-    for path in (
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("--download", action="store_true")
+    arguments = argument_parser.parse_args()
+    for directory_path in (
         "models/base",
         "data/raw",
         "data/processed",
@@ -96,33 +96,33 @@ def run():
         "results",
         "reports/figures",
     ):
-        Path(path).mkdir(exist_ok=True, parents=True)
-    records = []
-    for repo, rev, file, digest, license in ITEMS:
-        model = file.endswith("safetensors")
-        root = Path("models/base") / repo.split("/")[-1]
-        dest = (
-            root / file
-            if model
+        Path(directory_path).mkdir(exist_ok=True, parents=True)
+    source_records = []
+    for repository, revision_id, source_file, file_digest, license_name in download_sources:
+        is_model_file = source_file.endswith("safetensors")
+        root_dir = Path("models/base") / repository.split("/")[-1]
+        destination = (
+            root_dir / source_file
+            if is_model_file
             else Path("data/raw")
             / (
                 {"allenai/sciq": "sciq.parquet", "openai/openai_humaneval": "humaneval.parquet"}.get(
-                    repo, Path(file).name
+                    repository, Path(source_file).name
                 )
             )
         )
-        dt = None
-        if not dest.exists() and a.download:
+        elapsed_seconds = None
+        if not destination.exists() and arguments.download:
             from huggingface_hub import hf_hub_download, snapshot_download
 
-            start = time.monotonic()
-            if model:
-                if root.is_symlink():
-                    raise ValueError("Refusing to overwrite an external cache")
+            start_time = time.monotonic()
+            if is_model_file:
+                if root_dir.is_symlink():
+                    raise ValueError("Перезапись внешнего кэша запрещена.")
                 snapshot_download(
-                    repo,
-                    revision=rev,
-                    local_dir=root,
+                    repository,
+                    revision=revision_id,
+                    local_dir=root_dir,
                     max_workers=1,
                     allow_patterns=[
                         "*.json",
@@ -134,27 +134,32 @@ def run():
                     ],
                 )
             else:
-                shutil.copyfile(hf_hub_download(repo, file, repo_type="dataset", revision=rev), dest)
-            dt = time.monotonic() - start
-        with dest.open("rb") as f:
-            actual = hashlib.file_digest(f, "sha256").hexdigest()
-        if actual != digest:
-            raise ValueError(f"Checksum failed: {dest}, {actual}")
-        print(dest, actual, flush=True)
-        records.append(
+                shutil.copyfile(
+                    hf_hub_download(repository, source_file, repo_type="dataset", revision=revision_id),
+                    destination,
+                )
+            elapsed_seconds = time.monotonic() - start_time
+        with destination.open("rb") as input_stream:
+            actual_value = hashlib.file_digest(input_stream, "sha256").hexdigest()
+        if actual_value != file_digest:
+            raise ValueError(
+                f"Контрольная сумма файла {destination} не совпадает. Получено {actual_value}"
+            )
+        print(destination, actual_value, flush=True)
+        source_records.append(
             dict(
-                repo=repo,
-                url="https://huggingface.co/" + ("" if model else "datasets/") + repo,
-                revision=rev,
-                license=license,
-                file=file,
-                local=str(dest),
-                sha256=actual,
-                bytes=dest.stat().st_size,
-                download_s=dt,
+                repo=repository,
+                url="https://huggingface.co/" + ("" if is_model_file else "datasets/") + repository,
+                revision=revision_id,
+                license=license_name,
+                file=source_file,
+                local=str(destination),
+                sha256=actual_value,
+                bytes=destination.stat().st_size,
+                download_s=elapsed_seconds,
             )
         )
-    Path("data/manifests/assets.json").write_text(json.dumps(records, indent=2))
+    Path("data/manifests/assets.json").write_text(json.dumps(source_records, indent=2))
 
 
 if __name__ == "__main__":

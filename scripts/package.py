@@ -1,4 +1,4 @@
-"""Build the offline archive and the small, reviewable source distribution."""
+"""Сборка архива весов и проверка его содержимого."""
 
 import argparse
 import hashlib
@@ -8,159 +8,106 @@ import stat
 import zipfile
 from pathlib import Path
 
-RELEASE = Path("release")
-MODEL_CONFIG = Path("models/detector/selected.json")
-ARCHIVE = RELEASE / "web_detector.zip"
-SOURCE = RELEASE / "source.zip"
-SUMMARY = {
-    "reports/report.pdf": "report.pdf",
-    "results/public/comparison.csv": "comparison.csv",
-    "results/public/detector.csv": "predictions.csv",
-    "results/public/detector.json": "metrics.json",
-    "data/manifests/detector/dataset.jsonl": "dataset_index.jsonl",
-    "cc_share.csv": "cc_share.csv",
-}
-DOCS = ["README.md", "REPRODUCE.md", "data/DATASET.md"]
-COMMON = [
-    *DOCS,
-    "predict.py",
-    "requirements.txt",
-    "requirements-classic.txt",
-    "requirements-torch.txt",
-    "requirements-research.txt",
-    "scripts/__init__.py",
-    "scripts/public.py",
-    "scripts/evaluate_web.py",
-    "configs/run.json",
-    "detector/__init__.py",
-    "detector/torch_model.py",
-    "detector/inference.py",
-    "detector/data.py",
-    "detector/web.py",
-    "tests/smoke.jsonl",
-    "cc_share.csv",
-    "data/manifests/detector/delivery.json",
-    "data/manifests/detector/dataset.jsonl",
-    "results/public/detector.json",
-    "results/public/comparison.csv",
-    "results/detector/benchmark.json",
-    "models/detector/selected.json",
-    "reports/MMBERT_LICENSE.txt",
-    "reports/report.pdf",
-    "reports/figures/quality_holdout.png",
-    "reports/figures/training_holdout.png",
-    "evaluate.py",
-]
-SOURCE_ONLY = [
-    ".gitignore",
-    "baseline_tfidf.py",
-    "pyproject.toml",
-    "env.sh",
-    "configs/*.json",
-    "configs/*.txt",
-    "scripts/*.py",
-    "scripts/*.sh",
-    "detector/*.py",
-    "tests/*.py",
-    "tests/smoke.csv",
-    "reports/report.tex",
-    "reports/public_table.tex",
-    "experiments/detector/validation.csv",
-    "data/manifests/assets.json",
-    "data/manifests/gpu_assets.json",
-    "data/manifests/detector/ranges.json",
-    "data/manifests/detector/smollm.json",
-    "results/detector/cc_assumptions.json",
-    "results/detector/comparison.csv",
-    "results/detector/detector.json",
-    "results/detector/paired_bootstrap.json",
-    "results/detector/similarity.json",
-]
+control_archive = Path("experiments/previous_release/files/web_detector.zip")
+runtime_archive = Path("release/ensemble.zip")
+manifest_path = Path("models/study/ensemble/manifest.json")
+weight_suffixes = {".safetensors", ".npz"}
 
 
-def digest(path):
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+def digest(file_path):
+    with open(file_path, "rb") as input_stream:
+        return hashlib.file_digest(input_stream, "sha256").hexdigest()
 
 
-def compress(archive, paths):
-    temp = archive.with_suffix(".tmp")
-    with zipfile.ZipFile(temp, "w") as z:
-        for path in sorted(set(map(Path, paths))):
-            if path.is_symlink() or not path.is_file():
-                raise ValueError(f"Expected a local regular file: {path}")
-            entry = zipfile.ZipInfo(path.as_posix())
-            entry.external_attr = (stat.S_IFREG | (0o755 if path.suffix == ".sh" else 0o644)) << 16
-            entry.compress_type = (
-                zipfile.ZIP_STORED if path.suffix == ".safetensors" else zipfile.ZIP_DEFLATED
-            )
-            with path.open("rb") as src, z.open(entry, "w") as dest:
-                shutil.copyfileobj(src, dest, length=1024**2)
-    with zipfile.ZipFile(temp) as z:
-        if z.testzip() is not None:
-            raise ValueError("Invalid ZIP checksum")
-    temp.replace(archive)
+def assets():
+    metadata = json.loads(manifest_path.read_text(encoding="utf-8"))
+    model_files = {}
+    repository_files = {}
+    for filename, expected_hash in metadata["files"].items():
+        asset_path = Path(filename)
+        if (
+            asset_path.is_absolute()
+            or ".." in asset_path.parts
+            or asset_path.parts[:2]
+            not in {("models", "base"), ("models", "study"), ("data", "study"), ("models", "gpu")}
+        ):
+            raise ValueError(f"Недопустимый путь в реестре модели — {filename}")
+        if asset_path.suffix in weight_suffixes:
+            model_files[filename] = expected_hash
+        elif asset_path.suffix == ".json":
+            repository_files[filename] = expected_hash
+        else:
+            raise ValueError(f"Неизвестный формат файла модели — {filename}")
+    if not model_files:
+        raise ValueError("В реестре отсутствуют веса модели.")
+    return model_files, repository_files
 
 
-def pack():
-    cfg = json.loads(MODEL_CONFIG.read_text())
-    for name, h in cfg["files"].items():
-        if digest(name) != h:
-            raise ValueError("Unexpected weights or tokenizer: " + name)
-    compress(ARCHIVE, [*COMMON, *cfg["files"]])
+def build():
+    model_files, repository_files = assets()
+    for file_path, expected_hash in (model_files | repository_files).items():
+        if Path(file_path).is_symlink() or digest(file_path) != expected_hash:
+            raise ValueError(f"Не удалось подтвердить целостность файла {file_path}.")
+    runtime_archive.parent.mkdir(exist_ok=True)
+    temporary_path = runtime_archive.with_suffix(".tmp")
+    try:
+        with zipfile.ZipFile(temporary_path, "w") as archive_file:
+            for file_path in sorted(model_files):
+                archive_entry = zipfile.ZipInfo(file_path)
+                archive_entry.external_attr = (stat.S_IFREG | 0o644) << 16
+                with (
+                    open(file_path, "rb") as input_stream,
+                    archive_file.open(archive_entry, "w") as output_stream,
+                ):
+                    shutil.copyfileobj(input_stream, output_stream, length=1024**2)
+        with zipfile.ZipFile(temporary_path) as archive_file:
+            if archive_file.testzip() is not None:
+                raise ValueError("Контрольная сумма архива ZIP не совпадает.")
+        temporary_path.replace(runtime_archive)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+    print(runtime_archive, len(model_files), digest(runtime_archive), flush=True)
 
 
-def study():
-    paths = set(map(Path, COMMON))
-    for mask in SOURCE_ONLY:
-        selected = list(Path(".").glob(mask))
-        if not selected:
-            raise FileNotFoundError(mask)
-        paths.update(selected)
-    if any(p.stat().st_size > 10 * 1024**2 for p in paths):
-        raise ValueError("Unexpected large file in source distribution")
-    compress(SOURCE, paths)
+def extract_weights(archive_path, root_dir):
+    model_files = assets()[0]
+    with zipfile.ZipFile(archive_path) as archive_file:
+        if sorted(archive_file.namelist()) != sorted(model_files):
+            raise ValueError("Состав архива не совпадает с перечнем весов модели.")
+        for filename, expected_hash in model_files.items():
+            extracted_path = archive_file.extract(filename, root_dir)
+            if digest(extracted_path) != expected_hash:
+                raise ValueError(f"Не совпала контрольная сумма весов {filename}.")
+    return len(model_files)
 
 
-def sums():
-    with (RELEASE / "SHA256SUMS").open("w") as f:
-        for p in sorted(f for f in RELEASE.iterdir() if f.is_file() and f.name != "SHA256SUMS"):
-            print(digest(p), p.name, file=f)
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--source-only", action="store_true", help="Rebuild only the source ZIP")
-    args = parser.parse_args()
-    RELEASE.mkdir(exist_ok=True)
-    study()
-    if not args.source_only:
-        pack()
-        for src, target in SUMMARY.items():
-            shutil.copyfile(src, RELEASE / target)
-        (RELEASE / "README.md").write_text(
-            """# Детектор машинных веб-текстов
-
-Для запуска достаточно [архива с весами](web_detector.zip). Распакуйте его целиком и выполните команды из README.md в корне распакованного каталога. Для работы без GPU предусмотрен режим CPU.
-
-## Файлы для публикации
-
-- [Исходный код](source.zip) соответствует составу репозитория. Архив не содержит весов.
-- [Отчёт](report.pdf) содержит результаты, анализ ошибок и ограничения исследования.
-- [Метрики](metrics.json), [прогнозы](predictions.csv) и [сравнение методов](comparison.csv) относятся к 4 113 документам публичной выборки.
-- [Индекс датасета](dataset_index.jsonl) содержит разметку и хеши 3 317 записей без текстов сторонних сайтов.
-- [Срезы Common Crawl](cc_share.csv) содержат данные по годам, языкам и доменам. Отрицательные результаты поправки сохранены для анализа смещения.
-
-## Что разместить отдельно от Git
-
-К странице релиза приложите один файл `web_detector.zip` размером около 542 МиБ. В него уже входят обученные веса, токенизатор и параметры. Дублировать веса отдельным вложением не требуется. Исходные веб-тексты, файлы организаторов с документами, локальные кэши и промежуточные модели в публикацию не входят.
-
-Контрольные суммы можно проверить командой `sha256sum -c SHA256SUMS` в каталоге со всеми файлами комплекта.
-""",
-            encoding="utf-8",
-        )
-    sums()
+def prepare_run(root_dir):
+    """Изолированная проверка кода из репозитория и весов из ZIP."""
+    repository_files = assets()[1]
+    runtime_files = [
+        Path("predict.py"),
+        Path("tests/smoke.jsonl"),
+        Path("configs/run.json"),
+        manifest_path,
+        *Path("detector").glob("*.py"),
+        *map(Path, repository_files),
+    ]
+    for file_path in runtime_files:
+        destination = root_dir / file_path
+        destination.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(file_path, destination)
+    return extract_weights(runtime_archive, root_dir)
 
 
 if __name__ == "__main__":
-    main()
+    argument_parser = argparse.ArgumentParser(description=__doc__)
+    argument_parser.add_argument("--install", type=Path, help="Путь к архиву для установки весов")
+    arguments = argument_parser.parse_args()
+    if arguments.install:
+        distribution = json.loads(Path("results/study/distribution.json").read_text(encoding="utf-8"))
+        if digest(arguments.install) != distribution["sha256"]:
+            argument_parser.error("Контрольная сумма архива весов не совпадает с опубликованной.")
+        file_count = extract_weights(arguments.install, Path.cwd())
+        print(f"Установлено и проверено файлов весов — {file_count}.")
+    else:
+        build()

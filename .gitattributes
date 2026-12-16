@@ -1,0 +1,6 @@
+# Для воспроизведения SHA-256 сохраняются исходные байты.
+*.csv -text
+*.json -text
+*.jsonl -text
+**/tokenizer.json binary
+*.sh text eol=lf

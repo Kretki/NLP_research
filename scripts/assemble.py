@@ -1,134 +1,193 @@
-"""Audit generated variants before attaching labels. Rebuildable from batch files."""
-
 import argparse
 import collections
 import re
 from difflib import SequenceMatcher
 
-from detector.data import GEN, IBM, PROC, PYTH, Q2, QW, excerpt, lang, norm, read, sha, shingles, write
+from detector.data import (
+    excerpt,
+    generated_dir,
+    granite_model,
+    lang,
+    norm,
+    processed_dir,
+    pythia_model,
+    qwen_instruct_model,
+    qwen_small_model,
+    read,
+    sha,
+    shingles,
+    write,
+)
 
 
-def prose(text):
-    return norm(re.sub(r"(?m)^\s*(?:#{1,6}|[-*])\s+", "", text.replace("**", "")))
+def prose(document_text):
+    return norm(re.sub(r"(?m)^\s*(?:#{1,6}|[-*])\s+", "", document_text.replace("**", "")))
 
 
-def clean_reply(x):
-    y = re.sub(r"<think>.*?</think>", "", x["raw"], flags=re.S | re.I).strip()
-    if x["generator"] == PYTH:
-        y = x["prompt"] + (" " if x["raw"][:1].isspace() else "") + y
-    y = re.sub(
+def clean_reply(response_record):
+    cleaned_text = re.sub(r"<think>.*?</think>", "", response_record["raw"], flags=re.S | re.I).strip()
+    if response_record["generator"] == pythia_model:
+        cleaned_text = (
+            response_record["prompt"]
+            + (" " if response_record["raw"][:1].isspace() else "")
+            + cleaned_text
+        )
+    cleaned_text = re.sub(
         r"^(?:\*\*)?(?:rewritten (?:passage|text)|rephrased passage|итоговый текст|переписанный текст|summary|пересказ):\**\s*",
         "",
-        y,
+        cleaned_text,
         flags=re.I,
     )
-    return excerpt(prose(y), 520)
+    return excerpt(prose(cleaned_text), 520)
 
 
-def audit(rows):
-    by_key = {}
-    sh = []
+def audit(document_rows):
+    records_by_key = {}
+    text_shingles = []
     conflicts = []
-    for r in rows:
-        for k in ("id", "source_url", "text_hash", "source_document_id", "topic_id"):
-            key = (k, r[k])
-            if by_key.setdefault(key, r["split"]) != r["split"]:
-                conflicts.append(key)
-        sig = shingles(r["text"])
-        for old, other in sh:
-            if old["split"] == r["split"]:
+    for document_record in document_rows:
+        for field_name in ("id", "source_url", "text_hash", "source_document_id", "topic_id"):
+            lookup_key = (field_name, document_record[field_name])
+            if (
+                records_by_key.setdefault(lookup_key, document_record["split"])
+                != document_record["split"]
+            ):
+                conflicts.append(lookup_key)
+        signature = shingles(document_record["text"])
+        for previous_value, other_rows in text_shingles:
+            if previous_value["split"] == document_record["split"]:
                 continue
-            if len(sig & other) > 0.55 * min(len(sig), len(other)):
-                conflicts.append((old["id"], r["id"]))
-        sh.append((r, sig))
+            if len(signature & other_rows) > 0.55 * min(len(signature), len(other_rows)):
+                conflicts.append((previous_value["id"], document_record["id"]))
+        text_shingles.append((document_record, signature))
     if conflicts:
-        raise ValueError(conflicts[:10])
-    return len(rows)
+        raise ValueError(f"Конфликт разбиений. {conflicts[:10]}")
+    return len(document_rows)
 
 
-def build(partial=False):
-    originals = {r["id"]: r for r in read(PROC / "originals.jsonl")}
-    seen = set()
-    for r in originals.values():
-        s = prose(r["text"])
-        r.update(text=s, text_hash=sha(s), length_chars=len(s))
-        seen.add(sha(s.casefold()))
+def build(partial_scores=False):
+    originals = {
+        document_record["id"]: document_record
+        for document_record in read(processed_dir / "originals.jsonl")
+    }
+    seen_ids = set()
+    for document_record in originals.values():
+        document_text = prose(document_record["text"])
+        document_record.update(
+            text=document_text, text_hash=sha(document_text), length_chars=len(document_text)
+        )
+        seen_ids.add(sha(document_text.casefold()))
     positives = []
     rejected = []
     borderline = []
-    parents = dict(originals)
-    files = sorted(GEN.glob("*.jsonl"), key=lambda p: ("paraphrase" in p.name, p.name))
-    for path in files:
-        for x in read(path):
-            h = parents[x["id"]]
-            s = clean_reply(x)
-            k = x["generator"]
-            sim = SequenceMatcher(
-                None, h["text"].lower().split(), s.lower().split(), autojunk=False
+    parent_records = dict(originals)
+    file_names = sorted(
+        generated_dir.glob("*.jsonl"),
+        key=lambda argument_parser: ("paraphrase" in argument_parser.name, argument_parser.name),
+    )
+    for file_path in file_names:
+        for generated_record in read(file_path):
+            human_source = parent_records[generated_record["id"]]
+            document_text = clean_reply(generated_record)
+            generator_name = generated_record["generator"]
+            similarity_score = SequenceMatcher(
+                None,
+                human_source["text"].lower().split(),
+                document_text.lower().split(),
+                autojunk=False,
             ).ratio()
-            r = dict(
-                h,
-                id=sha(x["id"] + k + x["mode"])[:18],
+            document_record = dict(
+                human_source,
+                id=sha(generated_record["id"] + generator_name + generated_record["mode"])[:18],
                 label=1,
-                text=s,
-                text_hash=sha(s),
-                length_chars=len(s),
-                generator=k,
-                generator_family={QW: "Qwen", Q2: "Qwen", IBM: "Granite", PYTH: "Pythia"}[k],
-                generation_type=x["generation_type"],
-                generation_parameters=x["generation_parameters"],
-                prompt_id=sha(x["prompt"]),
-                parent_id=h["id"],
-                provenance="local/" + path.name,
+                text=document_text,
+                text_hash=sha(document_text),
+                length_chars=len(document_text),
+                generator=generator_name,
+                generator_family={
+                    qwen_small_model: "Qwen",
+                    qwen_instruct_model: "Qwen",
+                    granite_model: "Granite",
+                    pythia_model: "Pythia",
+                }[generator_name],
+                generation_type=generated_record["generation_type"],
+                generation_parameters=generated_record["generation_parameters"],
+                prompt_id=sha(generated_record["prompt"]),
+                parent_id=human_source["id"],
+                provenance="local/" + file_path.name,
                 label_confidence="controlled",
-                similarity=round(sim, 4),
-                mode=x["mode"],
+                similarity=round(similarity_score, 4),
+                mode=generated_record["mode"],
             )
-            reason = None
-            if not 185 <= len(s) <= 520:
-                reason = "length"
-            elif lang(s) != h["lang"] or "\ufffd" in s:
-                reason = "language/encoding"
-            elif sha(s.casefold()) in seen:
-                reason = "duplicate"
+            rejection_reason = None
+            if not 185 <= len(document_text) <= 520:
+                rejection_reason = "length"
+            elif lang(document_text) != human_source["lang"] or "\ufffd" in document_text:
+                rejection_reason = "language/encoding"
+            elif sha(document_text.casefold()) in seen_ids:
+                rejection_reason = "duplicate"
             elif re.search(
                 r"(?i)\b(?:as an ai|as a language model|my apologies|i cannot|i.m sorry|cannot produce|сохрани детали|выведи только|provided text|the (?:original )?passage|this text|the rewritten|rephrase|rewrite this|sure[,!]|here (?:is|are)|вот (?:текст|переписан|переработан)|без заголовка|в данном отрывке|данный текст|отрывок|не могу)\b|^вот (?:перефраз|перепис|переработ|измен|вариант|версия)|^certainly[.!,:]|<\||</?think|\[INST\]|https?://|\*\*|www\.",
-                s,
+                document_text,
             ):
-                reason = "boilerplate"
-            elif len(shingles(s)) < 0.82 * (len(s.split()) - 3):
-                reason = "repetition"
-            elif sim > 0.82 or x["mode"] == "edit":
-                borderline.append(dict(r, label=None, label_confidence="ambiguous"))
+                rejection_reason = "boilerplate"
+            elif len(shingles(document_text)) < 0.82 * (len(document_text.split()) - 3):
+                rejection_reason = "repetition"
+            elif similarity_score > 0.82 or generated_record["mode"] == "edit":
+                borderline.append(dict(document_record, label=None, label_confidence="ambiguous"))
                 continue
-            if reason:
-                rejected.append(dict(id=r["id"], reason=reason, generator=k))
+            if rejection_reason:
+                rejected.append(
+                    dict(id=document_record["id"], reason=rejection_reason, generator=generator_name)
+                )
                 continue
-            seen.add(sha(s.casefold()))
-            positives.append(r)
-            parents[r["id"]] = r
-    used = {r["source_document_id"] for r in positives}
-    rows = [r for r in originals.values() if r["id"] in used] + positives
-    web = list(read(PROC / "web.jsonl"))
-    audit(rows + web)
-    assert not {r["domain"] for r in rows} & {r["domain"] for r in web}
+            seen_ids.add(sha(document_text.casefold()))
+            positives.append(document_record)
+            parent_records[document_record["id"]] = document_record
+    used_ids = {document_record["source_document_id"] for document_record in positives}
+    document_rows = [
+        document_record for document_record in originals.values() if document_record["id"] in used_ids
+    ] + positives
+    web_rows = list(read(processed_dir / "web.jsonl"))
+    audit(document_rows + web_rows)
+    assert not {document_record["domain"] for document_record in document_rows} & {
+        document_record["domain"] for document_record in web_rows
+    }
     print(
         "groups",
-        len(used),
+        len(used_ids),
         "counts",
-        collections.Counter((r["split"], r["generator"], r["lang"]) for r in rows),
+        collections.Counter(
+            (document_record["split"], document_record["generator"], document_record["lang"])
+            for document_record in document_rows
+        ),
     )
-    print("rejected", collections.Counter(r["reason"] for r in rejected), "borderline", len(borderline))
-    if partial:
-        write(PROC / "partial.jsonl", rows)
+    print(
+        "rejected",
+        collections.Counter(document_record["reason"] for document_record in rejected),
+        "borderline",
+        len(borderline),
+    )
+    if partial_scores:
+        write(processed_dir / "partial.jsonl", document_rows)
         return
-    write(PROC / "pairs.jsonl", rows)
-    write(PROC / "borderline.jsonl", borderline)
+    write(processed_dir / "pairs.jsonl", document_rows)
+    write(processed_dir / "borderline.jsonl", borderline)
     write("results/rejected.jsonl", rejected)
-    write("data/manifests/pairs.jsonl", ({k: v for k, v in r.items() if k != "text"} for r in rows))
+    write(
+        "data/manifests/pairs.jsonl",
+        (
+            {
+                generator_name: field_value
+                for generator_name, field_value in document_record.items()
+                if generator_name != "text"
+            }
+            for document_record in document_rows
+        ),
+    )
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--partial", action="store_true")
-    build(p.parse_args().partial)
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("--partial", action="store_true")
+    build(argument_parser.parse_args().partial)

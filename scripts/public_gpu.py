@@ -1,5 +1,3 @@
-"""Descriptive public evaluation only. Never change weights or thresholds."""
-
 import gc
 import json
 import time
@@ -11,64 +9,81 @@ import torch
 
 from detector.classic import Style, bounded
 from detector.inference import adjust
-from detector.neural import BASE, Q2, LastBlock, batch, load, tokenize
-from detector.torch_model import OUT, Encoder, digest, infer
+from detector.neural import LastBlock, base_language_model, batch, load, qwen_instruct_model, tokenize
+from detector.torch_model import Encoder, digest, infer, results_dir
 from scripts.freeze_gpu import all_trials
-from scripts.public_methods import DEST, cut, emit, inputs
+from scripts.public_methods import cut, emit, inputs, output_dir
 
 
 @torch.inference_mode()
-def judge(df):
-    t, m = load(Q2)
-    m.cuda()
-    labels = [t.encode(c, add_special_tokens=False) for c in ("0", "1")]
-    assert all(len(x) == 1 for x in labels)
-    ids = tokenize(t, df.text.tolist(), True)
-    scores = []
-    for i in range(0, len(ids), 32):
-        x, _, n = batch(ids[i : i + 32])
-        h = m.model(x.cuda(), use_cache=False).last_hidden_state
-        z = h[torch.arange(len(x)), n - 1] @ m.lm_head.weight[[p[0] for p in labels]].T
-        scores.extend((z[:, 1] - z[:, 0]).cpu().tolist())
-    emit(df, "judge", scores, cut("judge"))
+def judge(data_frame):
+    tokenizer, language_model = load(qwen_instruct_model)
+    language_model.cuda()
+    class_labels = [
+        tokenizer.encode(class_symbol, add_special_tokens=False) for class_symbol in ("0", "1")
+    ]
+    assert all(len(padded_tokens) == 1 for padded_tokens in class_labels)
+    token_sequences = tokenize(tokenizer, data_frame.text.tolist(), True)
+    prediction_scores = []
+    for batch_start in range(0, len(token_sequences), 32):
+        padded_tokens, unused_item, token_lengths = batch(
+            token_sequences[batch_start : batch_start + 32]
+        )
+        hidden_states = language_model.model(padded_tokens.cuda(), use_cache=False).last_hidden_state
+        label_scores = (
+            hidden_states[torch.arange(len(padded_tokens)), token_lengths - 1]
+            @ language_model.lm_head.weight[[label_token[0] for label_token in class_labels]].T
+        )
+        prediction_scores.extend((label_scores[:, 1] - label_scores[:, 0]).cpu().tolist())
+    emit(data_frame, "judge", prediction_scores, cut("judge"))
 
 
-def run_encoders(df):
+def run_encoders(data_frame):
     from collections import defaultdict
 
-    groups = defaultdict(list)
-    for trial in all_trials():
-        r = trial["recipe"]
-        key = (r["base"], r["prefix"]) if r["mode"] == "frozen" else (trial["name"],)
-        groups[key].append(trial)
-    texts = df.text.tolist()
-    for tag in ["bce", "rank"]:
-        cfg = json.loads(Path(f"experiments/detector/{tag}.json").read_text())["cfg"]
-        groups[(cfg["name"],)] = [cfg]
-    for key in sorted(groups, key=lambda k: (len(k) == 1, k[0])):
-        trials = groups[key]
-        if all((DEST / (t["name"] + ".json")).exists() for t in trials):
+    document_groups = defaultdict(list)
+    for encoder_trial in all_trials():
+        encoder_recipe = encoder_trial["recipe"]
+        lookup_key = (
+            (encoder_recipe["base"], encoder_recipe["prefix"])
+            if encoder_recipe["mode"] == "frozen"
+            else (encoder_trial["name"],)
+        )
+        document_groups[lookup_key].append(encoder_trial)
+    document_texts = data_frame.text.tolist()
+    for category_tag in ["bce", "rank"]:
+        model_config = json.loads(Path(f"experiments/detector/{category_tag}.json").read_text())["cfg"]
+        document_groups[(model_config["name"],)] = [model_config]
+    for lookup_key in sorted(
+        document_groups, key=lambda field_name: (len(field_name) == 1, field_name[0])
+    ):
+        trial_results = document_groups[lookup_key]
+        if all(
+            (output_dir / (trial_record["name"] + ".json")).exists() for trial_record in trial_results
+        ):
             continue
-        start = time.monotonic()
-        model = Encoder(trials[0]["recipe"], restoring=True)
-        docs = model.tokenize(texts)
+        start_time = time.monotonic()
+        prediction_model = Encoder(trial_results[0]["recipe"], restoring=True)
+        documents = prediction_model.tokenize(document_texts)
         features = None
-        for t in trials:
-            name = t["name"]
-            path = OUT / (name + ".safetensors")
-            assert digest(path) == (
-                t["sha256"] if "sha256" in t else t["files"][str(path.relative_to(Path.cwd()))]
+        for trial_record in trial_results:
+            model_name = trial_record["name"]
+            file_path = results_dir / (model_name + ".safetensors")
+            assert digest(file_path) == (
+                trial_record["sha256"]
+                if "sha256" in trial_record
+                else trial_record["files"][str(file_path.relative_to(Path.cwd()))]
             )
-            model.restore(path)
-            model.cuda().eval()
-            if t["recipe"]["mode"] == "frozen":
+            prediction_model.restore(file_path)
+            prediction_model.cuda().eval()
+            if trial_record["recipe"]["mode"] == "frozen":
                 if features is None:
-                    features = infer(model, docs, batch=32, features=True)
+                    features = infer(prediction_model, documents, batch_size=32, return_features=True)
                 with torch.inference_mode():
-                    s = (
-                        model.head(
+                    prediction_scores = (
+                        prediction_model.head(
                             torch.tensor(
-                                features[:, int(t["recipe"]["pool"] == "cls")],
+                                features[:, int(trial_record["recipe"]["pool"] == "cls")],
                                 device="cuda",
                                 dtype=torch.float32,
                             )
@@ -78,72 +93,106 @@ def run_encoders(df):
                         .numpy()
                     )
             else:
-                s = infer(model, docs, batch=32)
-            if "calibration" in t:
-                emit(df, name, adjust(texts, s, t["calibration"]), 1.0)
+                prediction_scores = infer(prediction_model, documents, batch_size=32)
+            if "calibration" in trial_record:
+                emit(
+                    data_frame,
+                    model_name,
+                    adjust(document_texts, prediction_scores, trial_record["calibration"]),
+                    1.0,
+                )
             else:
-                emit(df, name, s, t["metrics"]["thresholds"][0])
-        del model
+                emit(
+                    data_frame, model_name, prediction_scores, trial_record["metrics"]["thresholds"][0]
+                )
+        del prediction_model
         gc.collect()
         torch.cuda.empty_cache()
-        print("encoder", key, round(time.monotonic() - start, 1), flush=True)
+        print("encoder", lookup_key, round(time.monotonic() - start_time, 1), flush=True)
 
 
 @torch.inference_mode()
-def likelihood(df):
+def likelihood(data_frame):
     from detector.neural import statistics
 
-    t, m = load(BASE)
-    last_block = LastBlock(m)
-    # Loading a trained block must not mutate the reference model.
+    tokenizer, language_model = load(base_language_model)
+    last_block = LastBlock(language_model)
+    # Контрольная модель остаётся без изменений.
     import copy
 
-    head = copy.deepcopy(last_block)
-    head.load_state_dict(torch.load("models/last_block.pt", weights_only=True))
-    head.eval()
-    m.cuda()
-    data = tokenize(t, df.text.tolist())
-    features = {k: [] for k in ("last", "mean", "middle", "partial", "prob")}
-    tic = time.monotonic()
-    for i in range(0, len(data), 16):
-        x, mask, n = [s.cuda() for s in batch(data[i : i + 16])]
-        out = m.model(x, use_cache=False, output_hidden_states=True)
-        h = out.last_hidden_state
-        features["last"].append(h[torch.arange(len(n)), n - 1].cpu().numpy())
-        for k, z in [("mean", h), ("middle", out.hidden_states[12])]:
-            features[k].append(((z * mask[:, :, None]).sum(1) / n[:, None]).cpu().numpy())
+    classification_head = copy.deepcopy(last_block)
+    classification_head.load_state_dict(torch.load("models/last_block.pt", weights_only=True))
+    classification_head.eval()
+    language_model.cuda()
+    input_data = tokenize(tokenizer, data_frame.text.tolist())
+    features = {feature_name: [] for feature_name in ("last", "mean", "middle", "partial", "prob")}
+    start_time = time.monotonic()
+    for batch_start in range(0, len(input_data), 16):
+        padded_tokens, selection_mask, token_lengths = [
+            batch_tensor.cuda() for batch_tensor in batch(input_data[batch_start : batch_start + 16])
+        ]
+        model_output = language_model.model(padded_tokens, use_cache=False, output_hidden_states=True)
+        hidden_states = model_output.last_hidden_state
+        features["last"].append(
+            hidden_states[torch.arange(len(token_lengths)), token_lengths - 1].cpu().numpy()
+        )
+        for feature_name, layer_values in [
+            ("mean", hidden_states),
+            ("middle", model_output.hidden_states[12]),
+        ]:
+            features[feature_name].append(
+                ((layer_values * selection_mask[:, :, None]).sum(1) / token_lengths[:, None])
+                .cpu()
+                .numpy()
+            )
         features["partial"].append(
-            head([z[: int(j)] for z, j in zip(out.hidden_states[-2].half().cpu(), n.tolist())]).numpy()
+            classification_head(
+                [
+                    layer_values[: int(column_index)]
+                    for layer_values, column_index in zip(
+                        model_output.hidden_states[-2].half().cpu(), token_lengths.tolist()
+                    )
+                ]
+            ).numpy()
         )
-        features["prob"].append(statistics(m.lm_head, h, x, mask).cpu().numpy())
-        if i % 512 == 0:
-            print("causal", i, round(time.monotonic() - tic, 1), flush=True)
-    for k, v in features.items():
-        z = np.concatenate(v)
+        features["prob"].append(
+            statistics(language_model.lm_head, hidden_states, padded_tokens, selection_mask)
+            .cpu()
+            .numpy()
+        )
+        if batch_start % 512 == 0:
+            print("causal", batch_start, round(time.monotonic() - start_time, 1), flush=True)
+    for feature_name, feature_values in features.items():
+        layer_values = np.concatenate(feature_values)
         emit(
-            df,
-            k,
-            z if k == "partial" else joblib.load("models/" + k + ".joblib").decision_function(z),
-            cut(k),
+            data_frame,
+            feature_name,
+            layer_values
+            if feature_name == "partial"
+            else joblib.load("models/" + feature_name + ".joblib").decision_function(layer_values),
+            cut(feature_name),
         )
-    p = np.hstack(
-        (np.concatenate(features["prob"]), Style("lexical").transform(bounded(df.text.tolist())))
+    combined_features = np.hstack(
+        (
+            np.concatenate(features["prob"]),
+            Style("lexical").transform(bounded(data_frame.text.tolist())),
+        )
     )
     emit(
-        df,
+        data_frame,
         "prob_style",
-        joblib.load("models/prob_style.joblib").decision_function(p),
+        joblib.load("models/prob_style.joblib").decision_function(combined_features),
         cut("prob_style"),
     )
 
 
-def gpu(df):
+def gpu(data_frame):
     assert torch.cuda.is_available()
-    if not (DEST / "judge.json").exists():
-        judge(df)
-    run_encoders(df)
-    if not (DEST / "prob_style.json").exists():
-        likelihood(df)
+    if not (output_dir / "judge.json").exists():
+        judge(data_frame)
+    run_encoders(data_frame)
+    if not (output_dir / "prob_style.json").exists():
+        likelihood(data_frame)
 
 
 if __name__ == "__main__":

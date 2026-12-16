@@ -1,4 +1,4 @@
-"""Empirical ROC operating points include complete ties."""
+"""Пороговые метрики с учётом совпадающих оценок."""
 
 import numpy as np
 from scipy.special import expit
@@ -6,66 +6,93 @@ from scipy.stats import beta
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score, roc_curve
 
 
-def ci(k, n):
-    if not n:
+def ci(success_count, trial_count):
+    if not trial_count:
         return None
     return [
-        0.0 if k == 0 else float(beta.ppf(0.025, k, n - k + 1)),
-        1.0 if k == n else float(beta.ppf(0.975, k + 1, n - k)),
+        0.0
+        if success_count == 0
+        else float(beta.ppf(0.025, success_count, trial_count - success_count + 1)),
+        1.0
+        if success_count == trial_count
+        else float(beta.ppf(0.975, success_count + 1, trial_count - success_count)),
     ]
 
 
-def thresholds(y, s):
-    weights = np.where(y == 1, 0.24 / sum(y == 1), 0.76 / sum(y == 0))
-    p, r, t = precision_recall_curve(y, s, sample_weight=weights)
-    f = 2 * p * r / (p + r + 1e-20)
-    # First excluded negative, then step beyond all ties. No positive labels needed.
-    neg = np.sort(s[np.asarray(y) == 0])[::-1]
-    return float(t[np.argmax(f[:-1])]), float(np.nextafter(neg[int(0.01 * len(neg))], np.inf))
-
-
-def metrics(y, s, th, low):
-    y = np.asarray(y, dtype=int)
-    s = np.asarray(s, float)
-    assert np.isfinite(s).all() and len(y) == len(s)
-    n = int(sum(y == 0))
-    m = len(y) - n
-    tp = int(sum((s >= th) & (y == 1)))
-    fp = int(sum((s >= th) & (y == 0)))
-    tn = n - fp
-    fn = m - tp
-    out = dict(
-        n=len(y),
-        n_neg=n,
-        n_pos=m,
-        threshold=th,
-        low_threshold=low,
-        tp=tp,
-        fp=fp,
-        tn=tn,
-        fn=fn,
-        fpr=fp / n if n else None,
-        fpr_ci=ci(fp, n),
-        recall=tp / m if m else None,
-        recall_ci=ci(tp, m),
-        fnr=fn / m if m else None,
-        precision=tp / max(tp + fp, 1),
-        f1=2 * tp / max(2 * tp + fp + fn, 1),
-        fixed_fpr=float(sum((s >= low) & (y == 0)) / n) if n else None,
-        fixed_tpr=float(sum((s >= low) & (y == 1)) / m) if m else None,
-        brier=float(np.mean((expit(s) - y) ** 2)) if len(y) else None,
+def thresholds(true_labels, prediction_scores):
+    sample_weights = np.where(
+        true_labels == 1, 0.24 / sum(true_labels == 1), 0.76 / sum(true_labels == 0)
     )
-    if n * m:
-        f, t, _ = roc_curve(y, s, drop_intermediate=False)
-        out.update(
-            ap=float(average_precision_score(y, s)),
-            auc=float(roc_auc_score(y, s)),
-            tpr1=float(t[f <= 0.01].max()),
-            tpr01=float(t[f <= 0.001].max()) if n >= 1000 else None,
-            balanced_accuracy=(tp / m + tn / n) / 2,
+    precision_values, recall_values, candidate_cutoffs = precision_recall_curve(
+        true_labels, prediction_scores, sample_weight=sample_weights
+    )
+    f1_values = 2 * precision_values * recall_values / (precision_values + recall_values + 1e-20)
+    # Равные оценки остаются по одну сторону порога.
+    negative_scores = np.sort(prediction_scores[np.asarray(true_labels) == 0])[::-1]
+    return float(candidate_cutoffs[np.argmax(f1_values[:-1])]), float(
+        np.nextafter(negative_scores[int(0.01 * len(negative_scores))], np.inf)
+    )
+
+
+def metrics(true_labels, prediction_scores, decision_threshold, low_threshold):
+    true_labels = np.asarray(true_labels, dtype=int)
+    prediction_scores = np.asarray(prediction_scores, float)
+    assert np.isfinite(prediction_scores).all() and len(true_labels) == len(prediction_scores)
+    human_count = int(sum(true_labels == 0))
+    generated_count = len(true_labels) - human_count
+    true_positives = int(sum((prediction_scores >= decision_threshold) & (true_labels == 1)))
+    false_positives = int(sum((prediction_scores >= decision_threshold) & (true_labels == 0)))
+    true_negatives = human_count - false_positives
+    false_negatives = generated_count - true_positives
+    metric_report = dict(
+        n=len(true_labels),
+        n_neg=human_count,
+        n_pos=generated_count,
+        threshold=decision_threshold,
+        low_threshold=low_threshold,
+        tp=true_positives,
+        fp=false_positives,
+        tn=true_negatives,
+        fn=false_negatives,
+        fpr=false_positives / human_count if human_count else None,
+        fpr_ci=ci(false_positives, human_count),
+        recall=true_positives / generated_count if generated_count else None,
+        recall_ci=ci(true_positives, generated_count),
+        fnr=false_negatives / generated_count if generated_count else None,
+        precision=true_positives / max(true_positives + false_positives, 1),
+        f1=2 * true_positives / max(2 * true_positives + false_positives + false_negatives, 1),
+        fixed_fpr=float(sum((prediction_scores >= low_threshold) & (true_labels == 0)) / human_count)
+        if human_count
+        else None,
+        fixed_tpr=float(
+            sum((prediction_scores >= low_threshold) & (true_labels == 1)) / generated_count
         )
-    return out
+        if generated_count
+        else None,
+        brier=float(np.mean((expit(prediction_scores) - true_labels) ** 2))
+        if len(true_labels)
+        else None,
+    )
+    if human_count * generated_count:
+        false_positive_rates, true_positive_rates, unused_item = roc_curve(
+            true_labels, prediction_scores, drop_intermediate=False
+        )
+        metric_report.update(
+            ap=float(average_precision_score(true_labels, prediction_scores)),
+            auc=float(roc_auc_score(true_labels, prediction_scores)),
+            tpr1=float(true_positive_rates[false_positive_rates <= 0.01].max()),
+            tpr01=float(true_positive_rates[false_positive_rates <= 0.001].max())
+            if human_count >= 1000
+            else None,
+            balanced_accuracy=(true_positives / generated_count + true_negatives / human_count) / 2,
+        )
+    return metric_report
 
 
-def evaluate(rows, s, th, low):
-    return metrics([r["label"] for r in rows], s, th, low)
+def evaluate(document_rows, prediction_scores, decision_threshold, low_threshold):
+    return metrics(
+        [document_record["label"] for document_record in document_rows],
+        prediction_scores,
+        decision_threshold,
+        low_threshold,
+    )

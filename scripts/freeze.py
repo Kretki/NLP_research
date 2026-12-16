@@ -1,27 +1,25 @@
-"""Reissue deployment metadata from the validation-selected model."""
-
 import hashlib
 import json
 from pathlib import Path
 
-from detector.data import PROC
+from detector.data import processed_dir
 
-name = "hybrid"
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+model_name = "hybrid"
 
 
-result = json.loads(Path("experiments/hybrid.json").read_text())
-cfg = {
-    "model": name,
+def digest(file_path):
+    return hashlib.sha256(file_path.read_bytes()).hexdigest()
+
+
+output_data = json.loads(Path("experiments/hybrid.json").read_text())
+model_config = {
+    "model": model_name,
     "sha256": digest(Path("models/hybrid.joblib")),
-    "threshold": result["thresholds"][0],
-    "low_threshold": result["thresholds"][1],
-    "train_val_dev": result["data_sha"],
-    "web_sha256": digest(PROC / "web.jsonl"),
-    "pairs_sha256": digest(PROC / "pairs.jsonl"),
-    "seed": result["seed"],
+    "threshold": output_data["thresholds"][0],
+    "low_threshold": output_data["thresholds"][1],
+    "train_val_dev": output_data["data_sha"],
+    "web_sha256": digest(processed_dir / "web.jsonl"),
+    "pairs_sha256": digest(processed_dir / "pairs.jsonl"),
+    "seed": output_data["seed"],
 }
-Path("models/selected.json").write_text(json.dumps(cfg, indent=2) + "\n")
+Path("models/selected.json").write_text(json.dumps(model_config, indent=2) + "\n")

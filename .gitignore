@@ -1,4 +1,4 @@
-# Локальное окружение и настройки редакторов
+# Локальные окружения, кэши и сборки
 .venv*/
 venv/
 __pycache__/
@@ -7,6 +7,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.ipynb_checkpoints/
 .mpl/
 .cache/
 .coverage*
@@ -16,13 +17,18 @@ dist/
 .idea/
 .vscode/
 .DS_Store
+Thumbs.db
 *.swp
 *.tmp
+*.bak
+*.orig
 *.log
+*~
 
-# Секреты и служебные каталоги
+# Локальные настройки и ключи
 .env
 .env.*
+*.env
 !.env.example
 *.pem
 *.key
@@ -32,47 +38,71 @@ dist/
 .agents/
 .codex/
 .netrc
+.pypirc
+.huggingface/
 credentials*.json
 secrets*.json
+secrets*.yaml
+secrets*.yml
+*.local
+*.local.*
+/configs/local.*
+/configs/credentials.*
+/configs/secrets.*
 
-# Материалы организаторов и локальные примеры
+# Материалы организаторов и результаты локальных запусков
 /Task*.docx
-/report_ex
-/public.parquet
-/sample_input.jsonl
-/sample_predictions.csv
-/input.jsonl
-/predictions.csv
-/sample_detector.csv
-/smoke.csv
-/profile.json
-/metrics.json
+/~$*.docx
+/report_ex*
+/one_solve
+/*.json
+*.jsonl
+*.csv
+!/cc_share.csv
 /urls.txt
-/web_predictions.csv
+!/tests/smoke.jsonl
 
-# Поставляем веса и токенизатор отдельно. В Git остаются параметры и хеши.
+# Веса, контрольные точки и выгрузки
+/release/
 /models/*
 !/models/detector/
 /models/detector/*
 !/models/detector/selected.json
 /checkpoints/
+/experiments/
+/catboost_info/
+/wandb/
+/runs/
+/mlruns/
+/outputs/
 *.safetensors
 *.pt
 *.pth
 *.ckpt
 *.onnx
+*.onnx_data
+*.gguf
 *.joblib
 *.pkl
 *.bin
 *.npz
 *.npy
+*.parquet
+*.arrow
+*.warc*
+*.gz
+*.zip
+*.tar
+*.tar.*
+*.7z
+*.rar
 
-# Веб-тексты, исходные генерации и персональные данные остаются локально.
+# Источники и индекс без текстов
 /data/*
-!/data/DATASET.md
 !/data/manifests/
 /data/manifests/*
 !/data/manifests/assets.json
+!/data/manifests/fw_sample.json
 !/data/manifests/gpu_assets.json
 !/data/manifests/detector/
 /data/manifests/detector/*
@@ -80,44 +110,121 @@ secrets*.json
 !/data/manifests/detector/delivery.json
 !/data/manifests/detector/ranges.json
 !/data/manifests/detector/smollm.json
-*.parquet
-*.warc*
-*.gz
 
-# Публикуем сводные показатели. Прогнозы по отдельным документам идут в релиз.
-/experiments/*
-!/experiments/detector/
-/experiments/detector/*
-!/experiments/detector/validation.csv
+# Конфигурации и токенизаторы для автономного запуска
+!/models/study/
+/models/study/*
+!/models/study/ensemble/
+/models/study/ensemble/*
+!/models/study/ensemble/manifest.json
+!/models/base/
+/models/base/*
+!/models/base/mmBERT-small/
+/models/base/mmBERT-small/*
+!/data/study/
+/data/study/*
+!/data/study/frida/
+/data/study/frida/*
+!/data/study/ruai/
+/data/study/ruai/*
+!/data/study/voi/
+/data/study/voi/*
+!/data/study/frida/config.json
+!/data/study/frida/inference.json
+!/data/study/frida/metrics.json
+!/data/study/frida/tokenizer.json
+!/data/study/frida/tokenizer_config.json
+!/data/study/ruai/config.json
+!/data/study/ruai/inference.json
+!/data/study/ruai/metrics.json
+!/data/study/ruai/tokenizer.json
+!/data/study/ruai/tokenizer_config.json
+!/data/study/voi/bands.json
+!/data/study/voi/config.json
+!/data/study/voi/tokenizer.json
+!/data/study/voi/tokenizer_config.json
+!/models/base/mmBERT-small/config.json
+!/models/base/mmBERT-small/special_tokens_map.json
+!/models/base/mmBERT-small/tokenizer.json
+!/models/base/mmBERT-small/tokenizer_config.json
+
+# Уведомления о лицензиях
+/reports/*
+!/reports/MMBERT_LICENSE.txt
+!/reports/APACHE_LICENSE.txt
+!/reports/ENSEMBLE_NOTICES.txt
+
+# Сравнение методов и параметры контрольного расчёта
 /results/*
 !/results/public/
-!/results/detector/
 /results/public/*
-!/results/public/detector.json
 !/results/public/comparison.csv
+!/results/detector/
 /results/detector/*
-!/results/detector/benchmark.json
-!/results/detector/comparison.csv
-!/results/detector/detector.json
-!/results/detector/paired_bootstrap.json
 !/results/detector/cc_assumptions.json
-!/results/detector/similarity.json
 
-# Исходники и готовый отчёт. Исключаем промежуточные файлы вёрстки.
-/reports/*
-!/reports/report.pdf
-!/reports/report.tex
-!/reports/public_table.tex
-!/reports/MMBERT_LICENSE.txt
-!/reports/figures/
-/reports/figures/*
-!/reports/figures/quality_holdout.png
-!/reports/figures/training_holdout.png
-
-# Запуск локальной сборки не должен менять состав коммита.
-/release/
-*.zip
-*.tar
-*.tar.*
-*.7z
-*.rar
+# Таблицы и графики из FINAL_REPORT.md
+!/results/study/
+/results/study/*
+!/results/study/ablation.csv
+!/results/study/adaptation.csv
+!/results/study/audit.json
+!/results/study/beemo.csv
+!/results/study/beemo_groups.csv
+!/results/study/benchmark.json
+!/results/study/bootstrap.csv
+!/results/study/candidates.csv
+!/results/study/cc_scenarios.json
+!/results/study/checksums.csv
+!/results/study/compliance.json
+!/results/study/composition.csv
+!/results/study/context.csv
+!/results/study/correlations.csv
+!/results/study/delivery.csv
+!/results/study/delivery.png
+!/results/study/delivery_intervals.csv
+!/results/study/dev.csv
+!/results/study/disjoint_public.csv
+!/results/study/distribution.json
+!/results/study/edits.csv
+!/results/study/errors.csv
+!/results/study/exclusions.csv
+!/results/study/execution_limits.json
+!/results/study/external_folds.csv
+!/results/study/family_encoder.csv
+!/results/study/family_stack.csv
+!/results/study/feature_timing.csv
+!/results/study/final.csv
+!/results/study/folds.csv
+!/results/study/followup.csv
+!/results/study/frozen.csv
+!/results/study/frozen.json
+!/results/study/generation.csv
+!/results/study/groups.csv
+!/results/study/intervals.csv
+!/results/study/likelihood.csv
+!/results/study/matched.csv
+!/results/study/oof.csv
+!/results/study/pages.csv
+!/results/study/precision_cpu.csv
+!/results/study/precision_gpu.csv
+!/results/study/probability_calibration.csv
+!/results/study/prompt_folds.csv
+!/results/study/prompts.csv
+!/results/study/public_2721_f1.json
+!/results/study/public_2721_strict.json
+!/results/study/public_9517_f1.json
+!/results/study/public_9517_strict.json
+!/results/study/public_intervals.csv
+!/results/study/public_refit.json
+!/results/study/public_stack.csv
+!/results/study/quality.png
+!/results/study/replay.json
+!/results/study/ruhard_sources.csv
+!/results/study/stress.csv
+!/results/study/summary.csv
+!/results/study/task_audit.json
+!/results/study/task_public.csv
+!/results/study/thresholds.csv
+!/results/study/transfer.png
+!/results/study/transfer_style.csv

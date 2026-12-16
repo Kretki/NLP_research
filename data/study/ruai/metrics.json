@@ -1,0 +1,1317 @@
+{
+  "created": "2026-09-26",
+  "aiw_ru_version": "2.1.0",
+  "git_commit": "5cd5f2d",
+  "environment": {
+    "python": "3.12.12",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.17.0",
+    "tokenizers": "0.23.2",
+    "onnxruntime": "1.30.0",
+    "numpy": "2.5.3",
+    "scikit-learn": "1.9.1",
+    "platform": "Linux, x86_64, 32 ядра",
+    "cuda": "13.0",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "onnx": "1.23.0"
+  },
+  "dataset": {
+    "repo": "iitolstykh/LLMTrace_classification",
+    "revision": "252e21e3dca713bc82bc3c1ef73bf533d7c9fc7e",
+    "language": "ru",
+    "limit": 0,
+    "eval_limit": 0,
+    "train": 237929,
+    "valid": 49747,
+    "test": 52521
+  },
+  "params": {
+    "base": "deepvk/RuModernBERT-small",
+    "base_revision": "06d09cc59b2c4f61cb84e398e96e17aeead5b8b8",
+    "base_license": "apache-2.0",
+    "parameters": 34540034,
+    "max_length": 8192,
+    "normalize": true,
+    "normalize_rules": "3eae208e",
+    "epochs": 3,
+    "lr": 0.0001,
+    "batch": 32,
+    "batch_tokens": 16384,
+    "sliding_window": 64,
+    "sliding_window_arg": 64,
+    "warmup": 0.06,
+    "weight_decay": 0.01,
+    "patience": 3,
+    "evals_per_epoch": 2,
+    "seed": 1,
+    "optimizer": "AdamW",
+    "scheduler": "linear with warmup",
+    "grad_clip": 1.0,
+    "truncated_share": {
+      "train": 0.0011642128534142537,
+      "valid": 0.0009648823044605705,
+      "test": 0.0011995201919232307
+    },
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "precision": "bf16",
+    "precision_reason": "GPU умеет bf16: диапазон как у fp32, масштабировать потери не нужно",
+    "steps": 25809,
+    "steps_total": 25809,
+    "steps_per_epoch": 8603,
+    "eval_every": 4301,
+    "best_step": 17204,
+    "best_epoch": 2.0,
+    "train_seconds": 943.2267767600715,
+    "texts_per_second": 741.6413711269574,
+    "early_stopped": true,
+    "license": "apache-2.0",
+    "shipped": "onnx_fp32",
+    "shipped_file": "onnx/model.onnx",
+    "weights_choice": "auto",
+    "int8_max_drop": 0.002,
+    "int8_max_changes": 0.005,
+    "int8_label_changes": {
+      "valid": 0.010292077914246085
+    },
+    "int8_valid_only": true,
+    "probs_source": "onnx",
+    "onnx_texts": null,
+    "size_mb": 139.725104,
+    "external_data": false,
+    "hardware": "обучение: NVIDIA GeForce RTX 4090; оценка: 13th Gen Intel(R) Core(TM) i9-13900KF, 32 ядра; задержка: Apple M1, 8 ядер",
+    "why": "RuModernBERT-small — самая точная из трёх баз, обученных на полном train, и модель aiw-ru по умолчанию. Эта ревизия обучена заново на окне в $8192$ токена вместо $512$: она читает целиком $99.9\\%$ текстов test против $86.5\\%$ у прежней, а на текстах от $400$ слов её accuracy $0.982$ против $0.966$. Локальное внимание — $\\pm 64$ токена, как в исходном ModernBERT; transformers по умолчанию читает окно этой базы как $\\pm 128$. На пилотах ($20\\,000$ текстов, одна эпоха, два сида) ни длина окна ($512$, $2048$, $8192$), ни ширина локального окна не дали разницы больше разброса между сидами, а при $\\pm 64$ локальные слои считают внимание блоками вдвое меньше. Квантование модели вредит: int8 меняет ответ у $1.0\\%$ текстов valid. Поэтому в поставке fp32."
+  },
+  "test": {
+    "accuracy": 0.9634812741570039,
+    "classes": {
+      "human": {
+        "precision": 0.9454877770162211,
+        "recall": 0.9661483867955363,
+        "f1": 0.9557064338829615,
+        "support": 21417
+      },
+      "ai": {
+        "precision": 0.9763350306828568,
+        "recall": 0.9616448045267489,
+        "f1": 0.9689342403628118,
+        "support": 31104
+      }
+    },
+    "macro": {
+      "precision": 0.960911403849539,
+      "recall": 0.9638965956611426,
+      "f1": 0.9623203371228867
+    },
+    "roc_auc": 0.9929633209280407,
+    "roc_auc_created": 0.9940339569488116
+  },
+  "valid": {
+    "accuracy": 0.9641988461615776,
+    "roc_auc": 0.9934352843654303
+  },
+  "detector": {
+    "accuracy": 0.5034367205498753,
+    "classes": {
+      "human": {
+        "precision": 0.4481462535862821,
+        "recall": 0.940841387682682,
+        "f1": 0.6071105754745405,
+        "support": 21417
+      },
+      "ai": {
+        "precision": 0.8323630590103201,
+        "recall": 0.20225694444444445,
+        "f1": 0.32543582846205577,
+        "support": 31104
+      }
+    },
+    "macro": {
+      "precision": 0.6402546562983011,
+      "recall": 0.5715491660635632,
+      "f1": 0.46627320196829813
+    },
+    "threshold": 40,
+    "roc_auc": 0.6151914483881309,
+    "roc_auc_created": 0.5974106480620506
+  },
+  "genres": [
+    {
+      "genre": "article",
+      "human": 5109,
+      "ai": 5343,
+      "accuracy": 0.9663222349789514,
+      "roc_auc": 0.9935560498885845,
+      "detector_roc_auc": 0.7089272500697594
+    },
+    {
+      "genre": "factual",
+      "human": 1383,
+      "ai": 2209,
+      "accuracy": 0.9432071269487751,
+      "roc_auc": 0.9862743519166808,
+      "detector_roc_auc": 0.6726439887831512
+    },
+    {
+      "genre": "news",
+      "human": 3326,
+      "ai": 3488,
+      "accuracy": 0.9547989433519225,
+      "roc_auc": 0.9925935395025018,
+      "detector_roc_auc": 0.5657629267185975
+    },
+    {
+      "genre": "poetry",
+      "human": 3561,
+      "ai": 3383,
+      "accuracy": 0.9596774193548387,
+      "roc_auc": 0.9892764614323247,
+      "detector_roc_auc": 0.487962965960516
+    },
+    {
+      "genre": "question",
+      "human": 1932,
+      "ai": 5894,
+      "accuracy": 0.9686940966010733,
+      "roc_auc": 0.9943497124141405,
+      "detector_roc_auc": 0.7293824350973479
+    },
+    {
+      "genre": "review",
+      "human": 2678,
+      "ai": 4019,
+      "accuracy": 0.9787964760340451,
+      "roc_auc": 0.9950051947052843,
+      "detector_roc_auc": 0.638441079257396
+    },
+    {
+      "genre": "short_form",
+      "human": 450,
+      "ai": 3000,
+      "accuracy": 0.9408695652173913,
+      "roc_auc": 0.9889896296296297,
+      "detector_roc_auc": 0.5558255555555556
+    },
+    {
+      "genre": "story",
+      "human": 2978,
+      "ai": 3768,
+      "accuracy": 0.9728728135191225,
+      "roc_auc": 0.9945693400578054,
+      "detector_roc_auc": 0.570456035341977
+    }
+  ],
+  "lengths": [
+    {
+      "bucket": "0–49",
+      "n": 14742,
+      "accuracy": 0.940238773572107,
+      "roc_auc": 0.9847074487683024
+    },
+    {
+      "bucket": "50–149",
+      "n": 17766,
+      "accuracy": 0.9631881121242823,
+      "roc_auc": 0.9937002478797186
+    },
+    {
+      "bucket": "150–399",
+      "n": 16327,
+      "accuracy": 0.9805843082011392,
+      "roc_auc": 0.9968998285413831
+    },
+    {
+      "bucket": "400 и больше",
+      "n": 3686,
+      "accuracy": 0.9820944112859469,
+      "roc_auc": 0.9878625034382736
+    }
+  ],
+  "prompt_types": [
+    {
+      "prompt_type": "create",
+      "n": 14064,
+      "recall": 0.9637372013651877
+    },
+    {
+      "prompt_type": "delete",
+      "n": 5966,
+      "recall": 0.934126718069058
+    },
+    {
+      "prompt_type": "expand",
+      "n": 4850,
+      "recall": 0.9785567010309278
+    },
+    {
+      "prompt_type": "update",
+      "n": 6224,
+      "recall": 0.9701156812339332
+    }
+  ],
+  "generators": [
+    {
+      "model": "gpt-3.5",
+      "n": 4772,
+      "recall": 0.9769488683989941
+    },
+    {
+      "model": "gpt-4o",
+      "n": 3884,
+      "recall": 0.9757981462409887
+    },
+    {
+      "model": "databricks/dbrx-instruct",
+      "n": 1513,
+      "recall": 0.9405155320555189
+    },
+    {
+      "model": "google/gemma-2-27b-it",
+      "n": 1498,
+      "recall": 0.9779706275033377
+    },
+    {
+      "model": "01-ai/Yi-1.5-34B-Chat",
+      "n": 1472,
+      "recall": 0.9626358695652174
+    },
+    {
+      "model": "yandex/YandexGPT-5-Lite-8B-instruct",
+      "n": 1469,
+      "recall": 0.9360108917631041
+    },
+    {
+      "model": "CohereForAI/c4ai-command-r-08-2024",
+      "n": 1461,
+      "recall": 0.9917864476386037
+    },
+    {
+      "model": "unsloth/Llama-3.3-70B-Instruct",
+      "n": 1452,
+      "recall": 0.9628099173553719
+    },
+    {
+      "model": "Qwen/Qwen2.5-72B-Instruct",
+      "n": 1449,
+      "recall": 0.9696342305037957
+    },
+    {
+      "model": "mistralai/Ministral-8B-Instruct-2410",
+      "n": 1396,
+      "recall": 0.9197707736389685
+    },
+    {
+      "model": "Qwen/QwQ-32B",
+      "n": 1386,
+      "recall": 0.9797979797979798
+    },
+    {
+      "model": "GigaChat-Max",
+      "n": 1266,
+      "recall": 0.9739336492890995
+    },
+    {
+      "model": "gigachat",
+      "n": 1181,
+      "recall": 0.9288738357324301
+    },
+    {
+      "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+      "n": 942,
+      "recall": 0.9660297239915074
+    },
+    {
+      "model": "WizardLM-2-7B",
+      "n": 891,
+      "recall": 0.9887766554433222
+    }
+  ],
+  "variants": {
+    "torch": {
+      "valid": {
+        "roc_auc": 0.9934360169242349,
+        "accuracy": 0.9642390495909301,
+        "logloss": 0.11790743470191956
+      },
+      "test": {
+        "roc_auc": 0.9929629268752315,
+        "accuracy": 0.9635764741722359,
+        "logloss": 0.12132474035024643
+      }
+    },
+    "onnx_fp32": {
+      "valid": {
+        "roc_auc": 0.9934352843654303,
+        "accuracy": 0.9641988461615776,
+        "logloss": 0.1180189698934555
+      },
+      "test": {
+        "roc_auc": 0.9929633209280407,
+        "accuracy": 0.9634812741570039,
+        "logloss": 0.1213393583893776
+      }
+    },
+    "onnx_int8": {
+      "valid": {
+        "roc_auc": 0.9932375813952368,
+        "accuracy": 0.9635555912919372,
+        "logloss": 0.12143813073635101
+      }
+    }
+  },
+  "long_texts": {
+    "rule": "head",
+    "valid": {
+      "texts": 48,
+      "head": {
+        "roc_auc": 1.0,
+        "accuracy": 1.0,
+        "logloss": 0.0014254710404202342
+      },
+      "mean_of_windows": {
+        "roc_auc": 1.0,
+        "accuracy": 0.9583333333333334,
+        "logloss": 0.061182916216805515
+      }
+    },
+    "test": {
+      "texts": 63,
+      "head": {
+        "roc_auc": 0.9875,
+        "accuracy": 0.9682539682539683,
+        "logloss": 0.16120830178260803
+      },
+      "mean_of_windows": {
+        "roc_auc": 0.9597222222222223,
+        "accuracy": 0.9841269841269841,
+        "logloss": 0.14006588615115803
+      }
+    }
+  },
+  "parity": {
+    "fp32": {
+      "texts": 300,
+      "max_abs_diff": 9.98377799987793e-07,
+      "mean_abs_diff": 1.8510775134927826e-08,
+      "same_label": 1.0
+    },
+    "int8": {
+      "texts": 300,
+      "max_abs_diff": 0.832044780254364,
+      "mean_abs_diff": 0.012914516031742096,
+      "same_label": 0.99
+    },
+    "spec_vs_batch_max_abs_diff": 5.960464477539062e-07,
+    "spec_vs_eval": {
+      "texts": 300,
+      "max_abs_diff": 1.3709068298339844e-06,
+      "mean_abs_diff": 1.8069082822573062e-08
+    }
+  },
+  "sizes_mb": {
+    "onnx_fp32": 139.725104,
+    "onnx_int8": 36.257998,
+    "safetensors": 138.168024,
+    "tokenizer": 4.753672
+  },
+  "latency": [
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 57.6282295078272
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 27.86927048873622
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 16.806250001536682
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 43.54381249868311
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 23.145416504121386
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 17.98864599550143
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 207.21797899750527
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 107.84058349963743
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 70.8636040071724
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 99.8650209949119
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 64.33512500370853
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 48.28912501398008
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 2048,
+      "threads": 1,
+      "ms": 1081.600208999589
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 2048,
+      "threads": 1,
+      "ms": 641.1220625013812
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 2048,
+      "threads": 1,
+      "ms": 632.6661460188916
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 2048,
+      "threads": 8,
+      "ms": 426.99045849440154
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 2048,
+      "threads": 8,
+      "ms": 320.51266651251353
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 2048,
+      "threads": 8,
+      "ms": 284.5920205145376
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 8192,
+      "threads": 1,
+      "ms": 7851.435165997827
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 8192,
+      "threads": 1,
+      "ms": 6061.569709010655
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 8192,
+      "threads": 1,
+      "ms": 8664.13695801748
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 8192,
+      "threads": 8,
+      "ms": 2966.6128329990897
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 8192,
+      "threads": 8,
+      "ms": 2611.34575001779
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 8192,
+      "threads": 8,
+      "ms": 3106.5652500255965
+    }
+  ],
+  "latency_cpu": "Apple M1, 8 ядер",
+  "install": [
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "aarch64-apple-darwin",
+      "mb": 126.922721
+    },
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 156.395961
+    },
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "x86_64-pc-windows-msvc",
+      "mb": 111.853216
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "aarch64-apple-darwin",
+      "mb": 668.87818
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 5648.723641
+    },
+    {
+      "stack": "torch (CPU) + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 908.112468
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-pc-windows-msvc",
+      "mb": 641.526493
+    }
+  ],
+  "shortcuts": [
+    {
+      "cue": "длина, знаков",
+      "roc_auc": 0.5516485344269486,
+      "separation": 0.5516485344269486
+    },
+    {
+      "cue": "переводов строк на 1000 знаков",
+      "roc_auc": 0.6009105597104244,
+      "separation": 0.6009105597104244
+    },
+    {
+      "cue": "разметка markdown на 1000 знаков",
+      "roc_auc": 0.5369636145827793,
+      "separation": 0.5369636145827793
+    },
+    {
+      "cue": "доля ё среди е и ё",
+      "roc_auc": 0.47250964080875296,
+      "separation": 0.527490359191247
+    },
+    {
+      "cue": "длинных тире на 1000 знаков",
+      "roc_auc": 0.5097069625804609,
+      "separation": 0.5097069625804609
+    },
+    {
+      "cue": "кавычек-ёлочек на 1000 знаков",
+      "roc_auc": 0.4751019278134712,
+      "separation": 0.5248980721865288
+    }
+  ],
+  "curve": [
+    {
+      "step": 4301,
+      "epoch": 0.5,
+      "train_loss": 0.2778028360631882,
+      "roc_auc": 0.9890661412358639,
+      "accuracy": 0.9471525921161075,
+      "logloss": 0.1498522162437439,
+      "seconds": 154.09650534950197
+    },
+    {
+      "step": 8602,
+      "epoch": 1.0,
+      "train_loss": 0.134563360147898,
+      "roc_auc": 0.9916175807616361,
+      "accuracy": 0.9577863991798501,
+      "logloss": 0.11250844597816467,
+      "seconds": 307.44363065063953
+    },
+    {
+      "step": 12903,
+      "epoch": 1.5,
+      "train_loss": 0.07625823586321746,
+      "roc_auc": 0.9925073466857399,
+      "accuracy": 0.9604197238024403,
+      "logloss": 0.13705773651599884,
+      "seconds": 459.82880764454603
+    },
+    {
+      "step": 17204,
+      "epoch": 2.0,
+      "train_loss": 0.07407129121195817,
+      "roc_auc": 0.9934360169242349,
+      "accuracy": 0.9642390495909301,
+      "logloss": 0.11790743470191956,
+      "seconds": 615.8202384803444
+    },
+    {
+      "step": 21505,
+      "epoch": 2.5,
+      "train_loss": 0.03189270804792694,
+      "roc_auc": 0.9923420370472819,
+      "accuracy": 0.9621685729792752,
+      "logloss": 0.20104219019412994,
+      "seconds": 771.5134666264057
+    },
+    {
+      "step": 25806,
+      "epoch": 3.0,
+      "train_loss": 0.020121224526161493,
+      "roc_auc": 0.9928203452024718,
+      "accuracy": 0.9645807787404266,
+      "logloss": 0.17584960162639618,
+      "seconds": 924.0887289438397
+    },
+    {
+      "step": 25809,
+      "epoch": 3.0,
+      "train_loss": 0.0005341793100039164,
+      "roc_auc": 0.9928214034359905,
+      "accuracy": 0.9645807787404266,
+      "logloss": 0.17583458125591278,
+      "seconds": 943.2257550284266
+    }
+  ],
+  "pilot": [
+    {
+      "base": "sergeyzh/rubert-mini-frida",
+      "license": "mit",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9644085714625918,
+      "valid_accuracy": 0.8909,
+      "parameters": 32263130,
+      "train_seconds": 117.06125069200016,
+      "texts_per_second": 170.85072884298833,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 130.002897,
+      "onnx_int8_mb": 33.248729,
+      "int8_ms_128_1": 11.70737500069663,
+      "int8_ms_512_1": 94.8270414955914,
+      "int8_ms_512_all": 57.22629200317897,
+      "fp32_ms_512_1": 134.1364169929875
+    },
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "license": "mit",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9573450876276092,
+      "valid_accuracy": 0.8899,
+      "parameters": 29194394,
+      "train_seconds": 50.60039805999986,
+      "texts_per_second": 395.2538076140197,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.045436992077157,
+      "int8_ms_512_1": 41.32535400276538,
+      "int8_ms_512_all": 24.460646003717557,
+      "fp32_ms_512_1": 58.02718750783242
+    },
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "license": "mit",
+      "normalize": false,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9602820431535393,
+      "valid_accuracy": 0.8978,
+      "parameters": 29194394,
+      "train_seconds": 52.682830561999936,
+      "texts_per_second": 379.6303233263624,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.121541500557214,
+      "int8_ms_512_1": 40.30712498934008,
+      "int8_ms_512_all": 22.786729008657858,
+      "fp32_ms_512_1": 58.060499490238726
+    },
+    {
+      "base": "deepvk/RuModernBERT-small",
+      "license": "apache-2.0",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9726365276697182,
+      "valid_accuracy": 0.914,
+      "parameters": 34540034,
+      "train_seconds": 114.376656035,
+      "texts_per_second": 174.86085616876113,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 139.591026,
+      "onnx_int8_mb": 36.10556,
+      "int8_ms_128_1": 25.84462500817608,
+      "int8_ms_512_1": 161.62293701199815,
+      "int8_ms_512_all": 82.93362500262447,
+      "fp32_ms_512_1": 274.56679150054697
+    }
+  ],
+  "inference": {
+    "version": 1,
+    "format": "onnx",
+    "file": "model.onnx",
+    "weights": "fp32",
+    "tokenizer": "tokenizer.json",
+    "inputs": [
+      "input_ids",
+      "attention_mask"
+    ],
+    "output": "logits",
+    "labels": [
+      "human",
+      "ai"
+    ],
+    "threshold": 0.5,
+    "max_length": 512,
+    "read_length": 8192,
+    "max_chars": 1572864,
+    "cls_id": 50281,
+    "sep_id": 50282,
+    "pad_id": 50283,
+    "long_texts": "head",
+    "max_windows": 1,
+    "normalize": [
+      {
+        "pattern": "[\\u200b\\u200c\\u200d\\u200e\\u200f\\u2060\\ufeff\\u00ad]",
+        "replacement": "",
+        "why": "невидимые символы и мягкий перенос"
+      },
+      {
+        "pattern": "[\\u00a0\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u202f\\u205f\\u3000\\t\\r\\f\\v]",
+        "replacement": " ",
+        "why": "неразрывные и прочие пробелы"
+      },
+      {
+        "pattern": "^[ ]*(?:```|~~~).*$",
+        "replacement": "",
+        "why": "ограждения блоков кода"
+      },
+      {
+        "pattern": "^[ ]*(?:[-*_=][ ]*){3,}$",
+        "replacement": "",
+        "why": "горизонтальные линии и подчёркивания заголовков"
+      },
+      {
+        "pattern": "^[ ]*\\|?(?:[ ]*:?-+:?[ ]*\\|)+[ ]*(?::?-+:?)?[ ]*$",
+        "replacement": "",
+        "why": "строка-разделитель таблицы"
+      },
+      {
+        "pattern": "^[ ]*#{1,6}[ ]+",
+        "replacement": "",
+        "why": "решётки заголовков"
+      },
+      {
+        "pattern": "^[ ]*(?:>[ ]?)+",
+        "replacement": "",
+        "why": "цитаты markdown"
+      },
+      {
+        "pattern": "^[ ]*(?:[-*+\\u2022\\u00b7\\u25aa\\u25cf\\u25e6\\u2023\\u2013\\u2014]|\\d{1,3}[.)])[ ]+",
+        "replacement": "",
+        "why": "маркеры и номера списков, тире в начале строки"
+      },
+      {
+        "pattern": "!\\[([^\\]\\n]*)\\]\\([^)\\n]*\\)",
+        "replacement": "\\1",
+        "why": "картинки: остаётся подпись"
+      },
+      {
+        "pattern": "\\[([^\\]\\n]+)\\]\\([^)\\n]*\\)",
+        "replacement": "\\1",
+        "why": "ссылки: остаётся текст ссылки"
+      },
+      {
+        "pattern": "</?[A-Za-z][A-Za-z0-9]*(?:\\s[^<>\\n]*)?/?>",
+        "replacement": " ",
+        "why": "теги HTML"
+      },
+      {
+        "pattern": "\\*+|~~|`+",
+        "replacement": "",
+        "why": "звёздочки, зачёркивание, обратные кавычки"
+      },
+      {
+        "pattern": "(?<!\\w)_+|_+(?!\\w)",
+        "replacement": "",
+        "why": "подчёркивания разметки на краях слов"
+      },
+      {
+        "pattern": "\\|",
+        "replacement": " ",
+        "why": "столбцы таблиц"
+      },
+      {
+        "pattern": "[\\u00ab\\u00bb\\u201e\\u201c\\u201d\\u201f\\u2033]",
+        "replacement": "\"",
+        "why": "двойные кавычки всех видов"
+      },
+      {
+        "pattern": "[\\u2018\\u2019\\u201a\\u201b\\u2032]",
+        "replacement": "'",
+        "why": "апострофы и одинарные кавычки"
+      },
+      {
+        "pattern": "[\\u2010\\u2011\\u2012\\u2013\\u2014\\u2015\\u2212]",
+        "replacement": "-",
+        "why": "тире, минус и типографские дефисы"
+      },
+      {
+        "pattern": "\\u2026",
+        "replacement": "...",
+        "why": "многоточие одним знаком"
+      },
+      {
+        "pattern": "ё",
+        "replacement": "е",
+        "why": "ё"
+      },
+      {
+        "pattern": "Ё",
+        "replacement": "Е",
+        "why": "Ё"
+      },
+      {
+        "pattern": "\\s+",
+        "replacement": " ",
+        "why": "пробелы и переводы строк"
+      }
+    ]
+  },
+  "lightgbm": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-lightgbm",
+    "size_mb": 9.983997344970703,
+    "created": "2026-09-25",
+    "git_commit": "8b641ee",
+    "test": {
+      "accuracy": 0.8678433388549343,
+      "classes": {
+        "human": {
+          "precision": 0.8399079552925707,
+          "recall": 0.835084278843909,
+          "f1": 0.8374891714078341,
+          "support": 21417
+        },
+        "ai": {
+          "precision": 0.8868927530662568,
+          "recall": 0.8903999485596708,
+          "f1": 0.8886428903755755,
+          "support": 31104
+        }
+      },
+      "macro": {
+        "precision": 0.8634003541794137,
+        "recall": 0.8627421137017899,
+        "f1": 0.8630660308917049
+      },
+      "roc_auc": 0.9431314604845465,
+      "roc_auc_created": 0.9464456151410878
+    },
+    "valid": {
+      "accuracy": 0.8673688865660241,
+      "roc_auc": 0.9422475252405437
+    },
+    "genres": [
+      {
+        "genre": "article",
+        "human": 5109,
+        "ai": 5343,
+        "accuracy": 0.8928434749330272,
+        "roc_auc": 0.963223549565385,
+        "detector_roc_auc": 0.7048657624262717
+      },
+      {
+        "genre": "factual",
+        "human": 1383,
+        "ai": 2209,
+        "accuracy": 0.8101336302895323,
+        "roc_auc": 0.895709624107256,
+        "detector_roc_auc": 0.663444621310245
+      },
+      {
+        "genre": "news",
+        "human": 3326,
+        "ai": 3488,
+        "accuracy": 0.7970355151159377,
+        "roc_auc": 0.8897634428770819,
+        "detector_roc_auc": 0.5514370290096929
+      },
+      {
+        "genre": "poetry",
+        "human": 3561,
+        "ai": 3383,
+        "accuracy": 0.8545506912442397,
+        "roc_auc": 0.9321704745874507,
+        "detector_roc_auc": 0.48444433210537885
+      },
+      {
+        "genre": "question",
+        "human": 1932,
+        "ai": 5894,
+        "accuracy": 0.8980322003577818,
+        "roc_auc": 0.9514352420716299,
+        "detector_roc_auc": 0.7294698138472573
+      },
+      {
+        "genre": "review",
+        "human": 2678,
+        "ai": 4019,
+        "accuracy": 0.8935344183962969,
+        "roc_auc": 0.960089453735533,
+        "detector_roc_auc": 0.6315843191442589
+      },
+      {
+        "genre": "short_form",
+        "human": 450,
+        "ai": 3000,
+        "accuracy": 0.8397101449275363,
+        "roc_auc": 0.9420074074074074,
+        "detector_roc_auc": 0.5529848148148149
+      },
+      {
+        "genre": "story",
+        "human": 2978,
+        "ai": 3768,
+        "accuracy": 0.898903053661429,
+        "roc_auc": 0.9665372498107139,
+        "detector_roc_auc": 0.5657744104323426
+      }
+    ],
+    "lengths": [
+      {
+        "bucket": "0–49",
+        "n": 14742,
+        "accuracy": 0.8187491520824854,
+        "roc_auc": 0.9016853588982146
+      },
+      {
+        "bucket": "50–149",
+        "n": 17766,
+        "accuracy": 0.8492626364966791,
+        "roc_auc": 0.9244260718603585
+      },
+      {
+        "bucket": "150–399",
+        "n": 16327,
+        "accuracy": 0.9134562381331537,
+        "roc_auc": 0.9677337692307433
+      },
+      {
+        "bucket": "400 и больше",
+        "n": 3686,
+        "accuracy": 0.951709169831796,
+        "roc_auc": 0.9703187123352753
+      }
+    ],
+    "prompt_types": [
+      {
+        "prompt_type": "create",
+        "n": 14064,
+        "recall": 0.8991751990898749
+      },
+      {
+        "prompt_type": "delete",
+        "n": 5966,
+        "recall": 0.8122695273214884
+      },
+      {
+        "prompt_type": "expand",
+        "n": 4850,
+        "recall": 0.9447422680412371
+      },
+      {
+        "prompt_type": "update",
+        "n": 6224,
+        "recall": 0.9031169665809768
+      }
+    ],
+    "generators": [
+      {
+        "model": "gpt-3.5",
+        "n": 4772,
+        "recall": 0.9291701592623638
+      },
+      {
+        "model": "gpt-4o",
+        "n": 3884,
+        "recall": 0.9075695159629248
+      },
+      {
+        "model": "databricks/dbrx-instruct",
+        "n": 1513,
+        "recall": 0.8592200925313945
+      },
+      {
+        "model": "google/gemma-2-27b-it",
+        "n": 1498,
+        "recall": 0.8878504672897196
+      },
+      {
+        "model": "01-ai/Yi-1.5-34B-Chat",
+        "n": 1472,
+        "recall": 0.8980978260869565
+      },
+      {
+        "model": "yandex/YandexGPT-5-Lite-8B-instruct",
+        "n": 1469,
+        "recall": 0.8529611980939414
+      },
+      {
+        "model": "CohereForAI/c4ai-command-r-08-2024",
+        "n": 1461,
+        "recall": 0.9507186858316222
+      },
+      {
+        "model": "unsloth/Llama-3.3-70B-Instruct",
+        "n": 1452,
+        "recall": 0.9146005509641874
+      },
+      {
+        "model": "Qwen/Qwen2.5-72B-Instruct",
+        "n": 1449,
+        "recall": 0.8868184955141477
+      },
+      {
+        "model": "mistralai/Ministral-8B-Instruct-2410",
+        "n": 1396,
+        "recall": 0.8287965616045845
+      },
+      {
+        "model": "Qwen/QwQ-32B",
+        "n": 1386,
+        "recall": 0.8845598845598845
+      },
+      {
+        "model": "GigaChat-Max",
+        "n": 1266,
+        "recall": 0.9312796208530806
+      },
+      {
+        "model": "gigachat",
+        "n": 1181,
+        "recall": 0.8306519898391194
+      },
+      {
+        "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+        "n": 942,
+        "recall": 0.8694267515923567
+      },
+      {
+        "model": "WizardLM-2-7B",
+        "n": 891,
+        "recall": 0.9259259259259259
+      }
+    ]
+  },
+  "finalists": [
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "valid": 49747,
+      "valid_roc_auc": 0.9877522765081134,
+      "valid_accuracy": 0.9464289303877621,
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.081479510408826,
+      "int8_ms_512_1": 39.83172899461351,
+      "fp32_ms_512_1": 57.70470850984566,
+      "weights": "int8",
+      "shipped_mb": 29.670516,
+      "shipped_ms_512_1": 39.83172899461351,
+      "x86_int8_ms_512_1": 101.09400649980671,
+      "x86_shipped_ms_512_1": 101.09400649980671,
+      "valid_roc_auc_int8": 0.9877395919384575,
+      "valid_accuracy_int8": 0.9458258789474743,
+      "int8_label_changes": 0.0034172914949645206
+    },
+    {
+      "base": "sergeyzh/rubert-mini-frida",
+      "valid": 49747,
+      "valid_roc_auc": 0.9915616827573975,
+      "valid_accuracy": 0.947574728124309,
+      "onnx_fp32_mb": 130.002897,
+      "onnx_int8_mb": 33.248729,
+      "int8_ms_128_1": 11.8545625009574,
+      "int8_ms_512_1": 94.74637449602596,
+      "fp32_ms_512_1": 137.22306248382665,
+      "weights": "fp32",
+      "shipped_mb": 130.002897,
+      "shipped_ms_512_1": 137.22306248382665,
+      "x86_int8_ms_512_1": 151.32305099996302,
+      "x86_shipped_ms_512_1": 216.16239950026284,
+      "valid_roc_auc_int8": 0.9913228886801297,
+      "valid_accuracy_int8": 0.9457454720887691,
+      "int8_label_changes": 0.006010412688202304
+    },
+    {
+      "base": "deepvk/RuModernBERT-small",
+      "valid": 49747,
+      "valid_roc_auc": 0.9934829835715274,
+      "valid_accuracy": 0.9629927432810018,
+      "onnx_fp32_mb": 139.591026,
+      "onnx_int8_mb": 36.10556,
+      "int8_ms_128_1": 25.43858349963557,
+      "int8_ms_512_1": 161.54695849400014,
+      "fp32_ms_512_1": 272.80241700646,
+      "weights": "fp32",
+      "shipped_mb": 139.591026,
+      "shipped_ms_512_1": 272.80241700646,
+      "x86_int8_ms_512_1": 318.20318950030924,
+      "x86_shipped_ms_512_1": 367.9343545009033,
+      "valid_roc_auc_int8": 0.9926439207632249,
+      "valid_accuracy_int8": 0.9589522986310732,
+      "int8_label_changes": 0.01099563792791525
+    }
+  ],
+  "related": [
+    {
+      "name": "transformer",
+      "repo": "toiletsandpaper/russian-ai-text-detector-bert",
+      "base": "cointegrated/rubert-tiny2",
+      "weights": "int8",
+      "size_mb": 29.670516,
+      "ms_512_1": 39.83172899461351,
+      "x86_ms_512_1": 101.09400649980671,
+      "test": {
+        "accuracy": 0.9449363111898098,
+        "roc_auc": 0.9868624557303812,
+        "roc_auc_created": 0.9889093687098427,
+        "macro": {
+          "precision": 0.9436053921630998,
+          "recall": 0.9422482755528521,
+          "f1": 0.9429107547603406
+        },
+        "classes": {
+          "human": {
+            "precision": 0.9366837961435105,
+            "recall": 0.9276742774431527,
+            "f1": 0.9321572675236933,
+            "support": 21417
+          },
+          "ai": {
+            "precision": 0.9505269881826892,
+            "recall": 0.9568222736625515,
+            "f1": 0.9536642419969878,
+            "support": 31104
+          }
+        }
+      }
+    },
+    {
+      "name": "mini-frida",
+      "repo": "toiletsandpaper/russian-ai-text-detector-mini-frida",
+      "base": "sergeyzh/rubert-mini-frida",
+      "weights": "fp32",
+      "size_mb": 130.002897,
+      "ms_512_1": 137.22306248382665,
+      "x86_ms_512_1": 216.16239950026284,
+      "test": {
+        "accuracy": 0.9476971116315379,
+        "roc_auc": 0.9908786502170019,
+        "roc_auc_created": 0.991972914141175,
+        "macro": {
+          "precision": 0.9508090519641463,
+          "recall": 0.9411182469346204,
+          "f1": 0.9453021436120708
+        },
+        "classes": {
+          "human": {
+            "precision": 0.9641046037585761,
+            "recall": 0.9054489424289116,
+            "f1": 0.9338566372107582,
+            "support": 21417
+          },
+          "ai": {
+            "precision": 0.9375135001697165,
+            "recall": 0.9767875514403292,
+            "f1": 0.9567476500133835,
+            "support": 31104
+          }
+        }
+      }
+    }
+  ],
+  "report_args": {
+    "run": "rumodernbert-small-8k",
+    "finalist": [
+      "rubert-tiny2",
+      "rubert-mini-frida",
+      "rumodernbert-small"
+    ],
+    "related": [
+      "rubert-tiny2",
+      "rubert-mini-frida"
+    ]
+  }
+}

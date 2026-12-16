@@ -1,4 +1,4 @@
-"""Materialize new test groups before freezing. No prediction or training here."""
+"""Независимые группы до выбора модели."""
 
 import collections
 import re
@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from detector.data import PROC, RAW, lang, norm, read, record, sha, shingles, write
+from detector.data import lang, norm, processed_dir, raw_data_dir, read, record, sha, shingles, write
 from detector.web import extract, topic
 from scripts.assemble import audit
 
-# HTML paragraph indices, zero based, end exclusive. Exclude captions, signatures and comments.
-GOLD = {
+# Нумерация с нуля, правая граница исключена.
+verified_passages = {
     0: (21, 29, 17, "ChatGPT", "written entirely by ChatGPT"),
     3: (4, 25, 25, "ChatGPT", "written entirely by ChatGPT"),
     4: (1, 23, 23, "ChatGPT", "written entirely by ChatGPT 4o"),
@@ -20,8 +20,7 @@ GOLD = {
     10: (0, 34, 35, "Claude", "written by Claude"),
     11: (2, 17, 1, "Claude", "written and published by Claude Code"),
 }
-# Before any scores. Exclude listings, broken fragments, uncertain translations, template-like pages.
-SKIP = {
+skipped_indices = {
     0,
     1,
     2,
@@ -78,103 +77,148 @@ SKIP = {
 
 
 def web():
-    pages = Path("configs/web_new.txt").read_text().splitlines()
-    result = []
-    for j, r in enumerate(q for q in read(PROC / "gpu_originals.jsonl") if q["split"] == "fresh"):
-        if j in SKIP:
+    page_records = Path("configs/web_new.txt").read_text().splitlines()
+    output_data = []
+    for item_index, document_record in enumerate(
+        archive_record
+        for archive_record in read(processed_dir / "gpu_originals.jsonl")
+        if archive_record["split"] == "fresh"
+    ):
+        if item_index in skipped_indices:
             continue
-        result.append(
+        output_data.append(
             dict(
-                r,
+                document_record,
                 archive="https://huggingface.co/datasets/allenai/c4/resolve/1588ec454efa1a09f29cd18ddd04fe05fc8653a2/en/c4-train.00000-of-01024.json.gz#row="
-                + str(r["row"]),
-                topic=topic(r["text"]),
+                + str(document_record["row"]),
+                topic=topic(document_record["text"]),
             )
         )
-    for i, (lo, hi, evidence, model, proof) in GOLD.items():
-        url = pages[i]
-        html = (RAW / (sha(url) + ".html")).read_text()
-        lines = extract(html).splitlines()
-        assert proof in lines[evidence] and not lo <= evidence < hi
-        s = norm(" ".join(lines[lo:hi]))
-        assert lang(s) == "en" and not re.search(
-            r"(?i)written (entirely )?by (chatgpt|claude)|https?://", s
+    for row_index, (
+        lower_bound,
+        upper_bound,
+        evidence,
+        prediction_model,
+        evidence_text,
+    ) in verified_passages.items():
+        page_url = page_records[row_index]
+        html_content = (raw_data_dir / (sha(page_url) + ".html")).read_text()
+        text_lines = extract(html_content).splitlines()
+        assert evidence_text in text_lines[evidence] and not lower_bound <= evidence < upper_bound
+        article_text = norm(" ".join(text_lines[lower_bound:upper_bound]))
+        assert lang(article_text) == "en" and not re.search(
+            r"(?i)written (entirely )?by (chatgpt|claude)|https?://", article_text
         )
-        r = record("published", i, url, s, "fresh")
-        if i in (0, 4):
-            r["domain"] = {0: "quadrant.org.au", 4: "xylon.me.uk"}[i]
-        r.update(
+        document_record = record("published", row_index, page_url, article_text, "fresh")
+        if row_index in (0, 4):
+            document_record["domain"] = {0: "quadrant.org.au", 4: "xylon.me.uk"}[row_index]
+        document_record.update(
             label=1,
-            generator=model,
-            generator_family=model,
+            generator=prediction_model,
+            generator_family=prediction_model,
             generation_type="published",
             label_confidence="Gold",
             provenance="article-specific disclosure",
-            evidence=proof,
+            evidence=evidence_text,
             evidence_line=evidence,
-            body_range=[lo, hi],
-            html_sha256=sha(html),
-            topic=topic(s),
+            body_range=[lower_bound, upper_bound],
+            html_sha256=sha(html_content),
+            topic=topic(article_text),
         )
-        result.append(r)
-    old = list(read(PROC / "web.jsonl")) + list(read(PROC / "pairs.jsonl"))
-    assert not {r["domain"] for r in result} & {
-        r["domain"] for r in old + list(read(PROC / "gpu_originals.jsonl")) if r["split"] != "fresh"
+        output_data.append(document_record)
+    previous_value = list(read(processed_dir / "web.jsonl")) + list(read(processed_dir / "pairs.jsonl"))
+    assert not {document_record["domain"] for document_record in output_data} & {
+        document_record["domain"]
+        for document_record in previous_value + list(read(processed_dir / "gpu_originals.jsonl"))
+        if document_record["split"] != "fresh"
     }
-    assert len(set(r["domain"] for r in result)) == len(result)
-    audit(old + result)
-    write(PROC / "fresh_web.jsonl", result)
+    assert len(set(document_record["domain"] for document_record in output_data)) == len(output_data)
+    audit(previous_value + output_data)
+    write(processed_dir / "fresh_web.jsonl", output_data)
     write(
-        "data/manifests/fresh_web.jsonl", [{k: v for k, v in r.items() if k != "text"} for r in result]
+        "data/manifests/fresh_web.jsonl",
+        [
+            {
+                field_name: field_value
+                for field_name, field_value in document_record.items()
+                if field_name != "text"
+            }
+            for document_record in output_data
+        ],
     )
-    print("web", collections.Counter(r["label"] for r in result))
+    print("web", collections.Counter(document_record["label"] for document_record in output_data))
 
 
 def beemo():
-    old = [
-        r for name in ["pairs", "web", "gpu_pairs", "fresh_web"] for r in read(PROC / (name + ".jsonl"))
+    existing_records = [
+        document_record
+        for dataset_name in ["pairs", "web", "gpu_pairs", "fresh_web"]
+        for document_record in read(processed_dir / (dataset_name + ".jsonl"))
     ]
-    seen = {sha(norm(r["text"]).casefold()) for r in old}
-    grams = set().union(*(shingles(r["text"]) for r in old))
+    seen_ids = {sha(norm(document_record["text"]).casefold()) for document_record in existing_records}
+    word_ngrams = set().union(
+        *(shingles(document_record["text"]) for document_record in existing_records)
+    )
     accepted = set()
-    rows = []
-    for x in pq.read_table(next((RAW / "beemo/data").glob("*.parquet"))).to_pylist():
-        if x["prompt_id"] in accepted:
+    document_rows = []
+    for source_triple in pq.read_table(
+        next((raw_data_dir / "beemo/data").glob("*.parquet"))
+    ).to_pylist():
+        if source_triple["prompt_id"] in accepted:
             continue
-        samples = [norm(x[k] or "") for k in ("human_output", "model_output", "human_edits")]
-        hashes = [sha(s.casefold()) for s in samples]
-        if len(set(hashes)) != 3 or seen.intersection(hashes):
+        memory_samples = [
+            norm(source_triple[output_field] or "")
+            for output_field in ("human_output", "model_output", "human_edits")
+        ]
+        text_hashes = [sha(sample_text.casefold()) for sample_text in memory_samples]
+        if len(set(text_hashes)) != 3 or seen_ids.intersection(text_hashes):
             continue
-        if any(len(s) < 80 or "\ufffd" in s or lang(s) != "en" for s in samples):
+        if any(
+            len(sample_text) < 80 or "\ufffd" in sample_text or lang(sample_text) != "en"
+            for sample_text in memory_samples
+        ):
             continue
-        sig = [shingles(s) for s in samples]
-        if any(not g or len(g & grams) > 0.35 * len(g) for g in sig):
+        sample_shingles = [shingles(sample_text) for sample_text in memory_samples]
+        if any(
+            not sample_signature or len(sample_signature & word_ngrams) > 0.35 * len(sample_signature)
+            for sample_signature in sample_shingles
+        ):
             continue
-        accepted.add(x["prompt_id"])
-        seen.update(hashes)
-        for k, s in enumerate(samples):
-            rows.append(
+        accepted.add(source_triple["prompt_id"])
+        seen_ids.update(text_hashes)
+        for sample_index, sample_text in enumerate(memory_samples):
+            document_rows.append(
                 dict(
-                    id=f"beemo-{x['id']}-{k}",
-                    source_document_id=x["prompt_id"],
+                    id=f"beemo-{source_triple['id']}-{sample_index}",
+                    source_document_id=source_triple["prompt_id"],
                     source="beemo",
                     lang="en",
-                    label=int(k != 0),
+                    label=int(sample_index != 0),
                     split="external",
-                    domain=x["category"],
-                    text=s,
-                    text_hash=sha(s),
-                    generator=x["model"] if k else "human",
-                    pair_model=x["model"],
-                    generation_type=["human", "raw", "expert"][k],
+                    domain=source_triple["category"],
+                    text=sample_text,
+                    text_hash=sha(sample_text),
+                    generator=source_triple["model"] if sample_index else "human",
+                    pair_model=source_triple["model"],
+                    generation_type=["human", "raw", "expert"][sample_index],
                 )
             )
-    print("beemo", len(rows), len(accepted))
-    write(PROC / "beemo.jsonl", rows)
-    write("data/manifests/beemo.jsonl", [{k: v for k, v in r.items() if k != "text"} for r in rows])
+    print("beemo", len(document_rows), len(accepted))
+    write(processed_dir / "beemo.jsonl", document_rows)
+    write(
+        "data/manifests/beemo.jsonl",
+        [
+            {
+                sample_index: field_value
+                for sample_index, field_value in document_record.items()
+                if sample_index != "text"
+            }
+            for document_record in document_rows
+        ],
+    )
 
 
 if __name__ == "__main__":
     web()
-    if (PROC / "gpu_pairs.jsonl").exists():
+    if (processed_dir / "gpu_pairs.jsonl").exists():
         beemo()

@@ -1,0 +1,4 @@
+-r requirements-research.txt
+catboost==1.2.10
+lightgbm==4.7.0
+onnxruntime==1.32.0

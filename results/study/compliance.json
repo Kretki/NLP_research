@@ -1,0 +1,422 @@
+{
+  "checked_utc": "2026-12-16",
+  "model_zip_sha256": "280fb47b9e4e802392120fb120de582f1d11aeabf1e7357a3e34c2c6d21e253c",
+  "execution_report_sha256": "528fec6c3a0706f2e1bdd9371050cba80ebc6db63aeccc60b930fa838cd49ad6",
+  "limits": {
+    "seconds": 1800,
+    "ram_mib": 32768,
+    "vram_mib": 16384,
+    "max_delta": 0.001,
+    "allowed_flips": 0
+  },
+  "release_files_matching_sha256sums": 12,
+  "tests_passed": 29,
+  "weights_verified": true,
+  "cpu": {
+    "sample_rows": 20,
+    "all_ids_match_sample": true,
+    "metadata_id_max_delta": 0.0,
+    "unicode_edge_rows": 12,
+    "duplicate_rejected": true,
+    "corrupt_weights_rejected": true,
+    "prior_output_preserved": true,
+    "network": "AF_INET,AF_INET6 disabled",
+    "output_sha256": "cb96a09da590fdffb771c239d870af6bcf5442e48ba995bbc237922420737abb"
+  },
+  "official_replay": {
+    "public_sha256": "00ac2e5e4f4941e6c81376557e1fad03df5c867fe8c4114728b833f97f911007",
+    "script_sha256": "7b9b3e690fc76c4cb515ac1b1e89d462c532aef6cdb701aac9ace7b4ed608570",
+    "unseen_flag": false,
+    "rows": 4113,
+    "cases": {
+      "public_2721_strict": {
+        "identical": true,
+        "prediction_sha256": "e3d430fc7714d2d8fbd08c74c2ee200cbd0343b8a1771f9dec73031a8028ee2c",
+        "metrics_sha256": "911ee7e565afba5242bb1dcdc3a100529bdbe60def2d8cb818c0059045641133",
+        "pr_auc": 0.9463464005234112,
+        "roc_auc": 0.9765783561856068,
+        "tpr_at_fpr_1pct": 0.7220543806646526,
+        "fpr": 0.000641025641025641,
+        "tpr": 0.446122860020141,
+        "f1": 0.6161335187760779
+      },
+      "public_2721_f1": {
+        "identical": true,
+        "prediction_sha256": "48f1e42277f97a19a2f56392ca192752ac671f9c5176fa169ec3ee588c03a024",
+        "metrics_sha256": "532bdc300f84749046a26890ef9361f11caa106278121e99b2a68079838eba27",
+        "pr_auc": 0.9446372897407921,
+        "roc_auc": 0.9754515583443075,
+        "tpr_at_fpr_1pct": 0.7200402819738168,
+        "fpr": 0.035897435897435895,
+        "tpr": 0.8580060422960725,
+        "f1": 0.8707204905467553
+      },
+      "public_9517_strict": {
+        "identical": true,
+        "prediction_sha256": "4ebee47d6bb09fc1620a6b81547cc36e526735a318f9bb93ee74d1a0757b0cda",
+        "metrics_sha256": "774368d576cfbc9a50dbeb5fa2aa89443d2d32d5d483392d6e994ac71c84916d",
+        "pr_auc": 0.9474245331257392,
+        "roc_auc": 0.9758204869987347,
+        "tpr_at_fpr_1pct": 0.7260825780463243,
+        "fpr": 0.000641025641025641,
+        "tpr": 0.4431017119838872,
+        "f1": 0.6132404181184669
+      },
+      "public_9517_f1": {
+        "identical": true,
+        "prediction_sha256": "6f797bc32a97f77811dccc68435f0c03ed8a89fc336979088db4ebd84f7bd78e",
+        "metrics_sha256": "8ee608defcbabe531fdcf58225126fa7ae825b98027ad3c17aa4393fd04d2d68",
+        "pr_auc": 0.947667917350909,
+        "roc_auc": 0.9758492137268573,
+        "tpr_at_fpr_1pct": 0.7341389728096677,
+        "fpr": 0.038461538461538464,
+        "tpr": 0.8670694864048338,
+        "f1": 0.8723404255319149
+      },
+      "public_refit": {
+        "identical": true,
+        "prediction_sha256": "982177a589d356368265bae5e50ced4b202c50024c76a55db62343f53a387e0b",
+        "metrics_sha256": "3999b0b058694f62d9984f6e5f87cbfb4d321184b71d640db5390862eaa9bf94",
+        "pr_auc": 0.9959485956731149,
+        "roc_auc": 0.9985107289487953,
+        "tpr_at_fpr_1pct": 0.9788519637462235,
+        "fpr": 0.0003205128205128205,
+        "tpr": 0.7472306143001007,
+        "f1": 0.8548387096774194
+      }
+    }
+  },
+  "public_mean_across_site_oof": {
+    "strict": {
+      "pr_auc": 0.9468854668245752,
+      "roc_auc": 0.9761994215921708,
+      "tpr_at_fpr_1pct": 0.7240684793554883,
+      "tpr": 0.4446122860020141,
+      "fpr": 0.000641025641025641,
+      "f1": 0.6146869684472724
+    },
+    "f1": {
+      "pr_auc": 0.9461526035458505,
+      "roc_auc": 0.9756503860355824,
+      "tpr_at_fpr_1pct": 0.7270896273917422,
+      "tpr": 0.8625377643504532,
+      "fpr": 0.03717948717948718,
+      "f1": 0.871530458039335
+    }
+  },
+  "strict_fpr_from_saved_external_results": {
+    "archive": {
+      "fp": 5,
+      "human": 2300,
+      "fpr": 0.002173913043478261
+    },
+    "essay": {
+      "fp": 37,
+      "human": 479,
+      "fpr": 0.07724425887265135
+    },
+    "beemo": {
+      "fp": 133,
+      "human": 2033,
+      "fpr": 0.06542056074766354
+    }
+  },
+  "split_audit": {
+    "encoder": {
+      "docs": 5775,
+      "groups": 2850,
+      "source": {
+        "detect": 1400,
+        "trace": 1392,
+        "grad": 1196,
+        "slop": 1082,
+        "web": 705
+      }
+    },
+    "stack": {
+      "docs": 11892,
+      "groups": 8698,
+      "source": {
+        "archive": 4000,
+        "public": 3293,
+        "detect": 1914,
+        "trace": 1348,
+        "grad": 680,
+        "slop": 657
+      }
+    },
+    "calibration": {
+      "docs": 5147,
+      "groups": 3870,
+      "source": {
+        "archive": 2300,
+        "detect": 834,
+        "public": 820,
+        "trace": 596,
+        "grad": 300,
+        "slop": 297
+      }
+    },
+    "locked": {
+      "docs": 8578,
+      "groups": 4463,
+      "source": {
+        "archive": 2300,
+        "essay": 1437,
+        "scientific_texts": 1437,
+        "detect": 1305,
+        "trace": 1039,
+        "slop": 607,
+        "grad": 324,
+        "own": 118,
+        "previous_web": 7,
+        "published": 2,
+        "published_seen_host": 1,
+        "declared": 1
+      }
+    },
+    "encoder-stack": {
+      "ids": 0,
+      "groups": 0,
+      "fingerprints": 0,
+      "canonical": 0
+    },
+    "encoder-calibration": {
+      "ids": 0,
+      "groups": 0,
+      "fingerprints": 0,
+      "canonical": 0
+    },
+    "encoder-locked": {
+      "ids": 0,
+      "groups": 0,
+      "fingerprints": 0,
+      "canonical": 0
+    },
+    "stack-calibration": {
+      "ids": 0,
+      "groups": 0,
+      "fingerprints": 0,
+      "canonical": 0
+    },
+    "stack-locked": {
+      "ids": 0,
+      "groups": 1,
+      "fingerprints": 0,
+      "canonical": 0,
+      "known_exception": "published_seen_host, 1 row scored separately, shared public host, distinct text"
+    },
+    "calibration-locked": {
+      "ids": 0,
+      "groups": 0,
+      "fingerprints": 0,
+      "canonical": 0
+    },
+    "encoder_web_public_site_overlap": {
+      "cal": [
+        3,
+        7
+      ],
+      "dev": [
+        3,
+        20
+      ],
+      "fit": [
+        10,
+        95
+      ]
+    },
+    "different_batch_order": {
+      "common": 2996,
+      "max_abs_delta": 0.0,
+      "flips": 0
+    },
+    "encoder_web_public_site_overlap_units": [
+      "distinct_hosts",
+      "public_rows"
+    ],
+    "scope": "Replayed local E5strong sampler, supervised stack, calibration and locked panels. Source group IDs are not globally keyed by site. No audit of third-party pretraining. Fingerprint = NFKC casefolded words. Canonical = detector.study.view."
+  },
+  "study_cc": {
+    "csv_sha256": "b49cee932673e6a4abbabea3e90426d1dea0a126c4d6aa478f48a6cf59851071",
+    "columns": [
+      "year",
+      "lang",
+      "domain",
+      "n_docs",
+      "raw_share",
+      "corrected_share",
+      "ci_low",
+      "ci_high"
+    ],
+    "panels": 15,
+    "n": 7320
+  },
+  "unverified": [
+    "Unseen-generator metric for shipped model",
+    "Closed test",
+    "Leaderboard position",
+    "Availability of a download link to organizers"
+  ],
+  "quality_caveats": [
+    "Strict F1 < 0.74",
+    "F1 mode FPR > 1%",
+    "FPR exceeds 1% on essays and Beemo",
+    "public_refit is in sample or calibration, not out of fold"
+  ],
+  "documentation_repack": {
+    "zip_sha256": "df3ae577e437c722b978840560bbf1398e6a464cd1cbed917428e5c7cd65277b",
+    "compared_to": "280fb47b9e4e802392120fb120de582f1d11aeabf1e7357a3e34c2c6d21e253c",
+    "files_compared_by_sha256": 51,
+    "changed_files": [
+      "README.md"
+    ],
+    "cpu_smoke_csv_matches_previous": true,
+    "note": "The GPU measurements above were made before updating the README. No changes to any other files in the inference ZIP."
+  },
+  "identifier_refactor": {
+    "zip_sha256": "95c011da1a04716208b79030fc9d9cb74d7c688fd0ab4dd08af645e1b4155be4",
+    "compared_to": "df3ae577e437c722b978840560bbf1398e6a464cd1cbed917428e5c7cd65277b",
+    "files_compared_by_sha256": 51,
+    "changed_files": [
+      "detector/classic.py",
+      "detector/data.py",
+      "detector/ensemble.py",
+      "detector/fusion.py",
+      "detector/inference.py",
+      "detector/study.py",
+      "detector/torch_model.py",
+      "detector/web.py",
+      "evaluate.py",
+      "predict.py",
+      "scripts/evaluate_web.py",
+      "scripts/public.py"
+    ],
+    "cpu_smoke_csv_matches_previous": true,
+    "script_sha256": "0932b0d5ae76c7d79be552c6d16daadfc4ab06f59d1eebbeab0d6ba3f12361f9",
+    "public_metrics_replayed": [
+      "public_2721_f1.json",
+      "public_2721_strict.json",
+      "public_9517_f1.json",
+      "public_9517_strict.json",
+      "public_refit.json"
+    ],
+    "input_sha256": "ff360f6f90d3365c02cddc471dfdf37a975703ed43d944b82e993fbb0ba62b25",
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "network": "AF_INET и AF_INET6 заблокированы через seccomp",
+    "runs": [
+      {
+        "name": "refactor_first",
+        "n": 3000,
+        "seconds": 84.86374312499538,
+        "rss_mib": 3275.8515625,
+        "gpu_total_used_mib": 6292,
+        "samples": 339,
+        "sha256": "9e699a8ce7ae7cc2168929a6c1ae08cb064bc52a5b507879f656dfbf4719fe5b",
+        "profile": {
+          "model": "lean_E5strong",
+          "mode": "strict",
+          "device": "cuda",
+          "docs": 3000,
+          "tokenized_tokens": 2626487,
+          "peak_vram_mib": 2690.4296875,
+          "reserved_vram_mib": 3830.0,
+          "tokenize_s": 5.403077846043743,
+          "checksums_s": 0.5324819310044404,
+          "load_style": 2.5269982870668173e-06,
+          "load_char": 0.010460451012477279,
+          "load_word": 0.009938068003975786,
+          "load_frida": 1.6126337099994998,
+          "load_voi": 1.3576518810004927,
+          "load_ruai": 0.16823325501172803,
+          "load_E5strong": 4.422246112997527,
+          "load_s": 8.11521363799693,
+          "normalize_s": 0.09393482499581296,
+          "run_style": 2.413699887911207,
+          "run_char": 3.0255875970469788,
+          "run_word": 0.5132453460100805,
+          "run_frida": 6.981605010936619,
+          "run_voi": 47.510657154998626,
+          "run_ruai": 3.026933741857647,
+          "run_E5strong": 6.848067591054132,
+          "meta_s": 0.4198861549375579,
+          "predict_s": 70.83570857292216,
+          "csv_s": 0.006094844909966923
+        }
+      },
+      {
+        "name": "refactor_second",
+        "n": 3000,
+        "seconds": 78.68815123398963,
+        "rss_mib": 3292.5390625,
+        "gpu_total_used_mib": 6283,
+        "samples": 314,
+        "sha256": "9e699a8ce7ae7cc2168929a6c1ae08cb064bc52a5b507879f656dfbf4719fe5b",
+        "profile": {
+          "model": "lean_E5strong",
+          "mode": "strict",
+          "device": "cuda",
+          "docs": 3000,
+          "tokenized_tokens": 2626487,
+          "peak_vram_mib": 2690.4296875,
+          "reserved_vram_mib": 3830.0,
+          "tokenize_s": 5.31302442807646,
+          "checksums_s": 0.5452092619962059,
+          "load_style": 3.1589879654347897e-06,
+          "load_char": 0.009251958996173926,
+          "load_word": 0.010704428001190536,
+          "load_frida": 1.1243344779941253,
+          "load_voi": 0.5620327409997117,
+          "load_ruai": 0.1461084420006955,
+          "load_E5strong": 6.816660917989793,
+          "load_s": 9.216265479990398,
+          "normalize_s": 0.09819285693811253,
+          "run_style": 2.465510758003802,
+          "run_char": 3.056976794017828,
+          "run_word": 0.5214818880194798,
+          "run_frida": 3.352977630944224,
+          "run_voi": 47.484774425873184,
+          "run_ruai": 3.005335833047866,
+          "run_E5strong": 5.919633479978074,
+          "meta_s": 0.4281870750710368,
+          "predict_s": 66.33521299800486,
+          "csv_s": 0.00663995195645839
+        }
+      }
+    ],
+    "max_abs_delta": 0.0,
+    "changed_decisions": 0,
+    "identical_to_benchmark_csv": true
+  },
+  "task_audit": {
+    "task_sha256": "2fa095d1c44e4579d55cdec0af0a70757d64c0efedfd0b73f4a897f8b7ea1b89",
+    "section_8_allows_public_training": true,
+    "external_data_allowed": true,
+    "official_evaluator_sha256": "7b9b3e690fc76c4cb515ac1b1e89d462c532aef6cdb701aac9ace7b4ed608570",
+    "sample_rows": 20,
+    "public_rows": 4113,
+    "original_evaluator_metrics_match": true,
+    "public_csv_sha256": "982177a589d356368265bae5e50ced4b202c50024c76a55db62343f53a387e0b",
+    "public_runs": 108,
+    "torch_cuda": "13.2",
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "network": "AF_INET, AF_INET6 denied by seccomp",
+    "sample_seconds": 20.04135681099433,
+    "public_with_evaluation_seconds": 151.03161427799205,
+    "zip_sha256": "dfad1c8ded46accfc55acbefe48bb6e9177f098f988429f9d989c87718bb3996",
+    "compared_to": "95c011da1a04716208b79030fc9d9cb74d7c688fd0ab4dd08af645e1b4155be4",
+    "files_compared_by_sha256": 51,
+    "changed_files": [
+      "README.md"
+    ],
+    "cpu_smoke_csv_matches_previous": true
+  },
+  "weights_only": {
+    "sha256": "461caa31004b751597221d5ab8a7f650d4ff073c739e14d53a9266174f790d1d",
+    "bytes": 1588176739,
+    "smoke": "dc5598af32c88f51d46416eb004b98264b57778722d5d49dd76244121d6828e6",
+    "rows": 4,
+    "runs": 2,
+    "weight_files": 7
+  }
+}

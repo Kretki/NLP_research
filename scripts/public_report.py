@@ -1,4 +1,4 @@
-"""Recheck the official metrics and create the public comparison table."""
+"""Проверка метрик и сборка сравнительной таблицы."""
 
 import csv
 import json
@@ -7,89 +7,104 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from detector.experiment import NAMES
+from detector.experiment import model_names
 from evaluate import evaluate
 from scripts.freeze_gpu import all_trials
-from scripts.public_methods import DEST
+from scripts.public_methods import output_dir
 
-FIELDS = "pr_auc roc_auc tpr_at_fpr_1pct f1 fpr tpr".split()
+metric_fields = "pr_auc roc_auc tpr_at_fpr_1pct f1 fpr tpr".split()
 
 
 def tabulate():
-    inputs = pd.read_parquet("public.parquet")
+    model_inputs = pd.read_parquet("public.parquet")
     expected = (
-        NAMES
-        + [t["name"] for t in all_trials()]
+        model_names
+        + [trial_name["name"] for trial_name in all_trials()]
         + ["paired-bce", "paired-rank", "detector", "tfidf_oof", "official_fit"]
     )
-    report = []
-    for name in expected:
-        p = DEST / (name + ".json")
-        if not p.exists():
-            print("pending", name)
+    report_data = []
+    for model_name in expected:
+        prediction_path = output_dir / (model_name + ".json")
+        if not prediction_path.exists():
+            print("pending", model_name)
             continue
-        data = json.loads(p.read_text())
-        preds = pd.read_csv(DEST / (name + ".csv"), dtype={"id": str}, float_precision="round_trip")
-        assert list(preds.columns) == ["id", "score", "pred"] and inputs.id.equals(preds.id)
-        assert np.isfinite(preds.score).all() and set(preds.pred) <= {0, 1}
-        computed = evaluate(inputs, preds, n_boot=0)
-        assert all(np.isclose(data[x], computed[x], atol=1e-10) for x in FIELDS), name
-        protocol = {"tfidf_oof": "public_grouped_oof", "official_fit": "public_in_sample"}.get(
-            name, "external"
+        input_data = json.loads(prediction_path.read_text())
+        predictions_list = pd.read_csv(
+            output_dir / (model_name + ".csv"), dtype={"id": str}, float_precision="round_trip"
         )
-        report.append(
+        assert list(predictions_list.columns) == ["id", "score", "pred"] and model_inputs.id.equals(
+            predictions_list.id
+        )
+        assert np.isfinite(predictions_list.score).all() and set(predictions_list.pred) <= {0, 1}
+        computed = evaluate(model_inputs, predictions_list, bootstrap_count=0)
+        assert all(
+            np.isclose(input_data[field_name], computed[field_name], atol=1e-10)
+            for field_name in metric_fields
+        ), model_name
+        protocol = {"tfidf_oof": "public_grouped_oof", "official_fit": "public_in_sample"}.get(
+            model_name, "external"
+        )
+        report_data.append(
             [
-                name,
+                model_name,
                 protocol,
-                *[data[k] for k in FIELDS],
-                data["by_lang"]["ru"]["pr_auc"],
-                data["by_lang"]["en"]["pr_auc"],
+                *[input_data[field_name] for field_name in metric_fields],
+                input_data["by_lang"]["ru"]["pr_auc"],
+                input_data["by_lang"]["en"]["pr_auc"],
             ]
         )
-    with (DEST / "comparison.csv").open("w") as f:
-        out = csv.writer(f)
-        out.writerow(["method", "protocol", *FIELDS, "ap_ru", "ap_en"])
-        out.writerows(report)
-    with Path("reports/public_table.tex").open("w") as f:
-        for i, part in enumerate([report[: len(NAMES)], report[len(NAMES) :]]):
+    with (output_dir / "comparison.csv").open("w") as output_stream:
+        csv_writer = csv.writer(output_stream)
+        csv_writer.writerow(["method", "protocol", *metric_fields, "ap_ru", "ap_en"])
+        csv_writer.writerows(report_data)
+    with Path("reports/public_table.tex").open("w") as output_stream:
+        for row_index, data_partition in enumerate(
+            [report_data[: len(model_names)], report_data[len(model_names) :]]
+        ):
             print(
                 r"\clearpage\section*{Приложение "
-                + ("А. Признаки и модели Qwen" if not i else "Б. Энкодеры и контрольные расчёты")
+                + (
+                    "А. Признаки и модели Qwen"
+                    if not row_index
+                    else "Б. Энкодеры и контрольные расчёты"
+                )
                 + "}",
-                file=f,
+                file=output_stream,
             )
             print(
                 r"\noindent Метрики на одних и тех же 4\,113 документах. Идентификаторы соответствуют строкам файла \texttt{comparison.csv}. Все значения получены функцией \texttt{evaluate} из предоставленного скрипта. В столбце TPR$_{1}$ указана полнота по ROC при FPR не более 1\,\%. Два последних столбца рассчитаны при рабочих порогах.\par\medskip",
-                file=f,
+                file=output_stream,
             )
             print(
                 r"\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}\toprule Метод & AP & ROC-AUC & TPR$_{1}$ & F1 & FPR & TPR\\\midrule",
-                file=f,
+                file=output_stream,
             )
-            for name, protocol, *values in part:
-                if name in ["tfidf_oof", "detector", "mean"]:
-                    print(r"\midrule", file=f)
-                label = name.replace("_", r"\_")
-                if name == "detector":
-                    label = r"\textbf{detector}"
+            for model_name, protocol, *data_values in data_partition:
+                if model_name in ["tfidf_oof", "detector", "mean"]:
+                    print(r"\midrule", file=output_stream)
+                class_label = model_name.replace("_", r"\_")
+                if model_name == "detector":
+                    class_label = r"\textbf{detector}"
                 print(
-                    label
+                    class_label
                     + " & "
-                    + " & ".join(f"{z:.4f}".replace(".", ",") for z in values[:6])
+                    + " & ".join(
+                        f"{metric_value:.4f}".replace(".", ",") for metric_value in data_values[:6]
+                    )
                     + r"\\",
-                    file=f,
+                    file=output_stream,
                 )
-            print(r"\bottomrule\end{tabular*}\endgroup\par\medskip", file=f)
+            print(r"\bottomrule\end{tabular*}\endgroup\par\medskip", file=output_stream)
             print(
                 (
                     r"Варианты char и word используют частоты фрагментов слов и целых слов. Вариант confounds учитывает длину, алфавит и оформление. Варианты window отличаются выбором фрагментов и способом объединения их оценок. Для judge использована Qwen2.5-0.5B-Instruct, для prob и векторных представлений --- Qwen2.5-0.5B. Для этих методов взяты первые 64 токена ограниченного по длине текста."
-                    if not i
+                    if not row_index
                     else r"Варианты frozen используют готовые представления, partial обновляют часть слоёв, full обновляют весь энкодер. В вариантах paired-bce и paired-rank использованы два окна. В итоговой модели их три. В двух нижних строках использована разметка публичной выборки. В первой из них прогноз для каждого сайта получен без его участия в обучении, во второй прогнозы получены на обучающих данных."
                 ),
-                file=f,
+                file=output_stream,
             )
-    print("verified", len(report), "of", len(expected))
-    return len(report) == len(expected)
+    print("verified", len(report_data), "of", len(expected))
+    return len(report_data) == len(expected)
 
 
 if __name__ == "__main__":

@@ -10,120 +10,147 @@ import numpy as np
 import torch
 
 from detector.data import read, sha, write
-from detector.inference import MODEL_CONFIG, WebDetector, adjust, script_group
+from detector.inference import WebDetector, adjust, config_path, script_group
 from predict import predict
 from scripts.calibration import calibrate, cutoff
-from scripts.corpus import D
+from scripts.corpus import dataset_dir
 
 
 class CalibrationTests(unittest.TestCase):
-    def test_complete_ties(self):
-        y = [1, 0, 1, 0]
-        self.assertGreater(cutoff(y, [1.0, 1.0, 1.0, 1.0], 0.035), 1)
-        self.assertEqual(cutoff(y, [4.0, 3.0, 3.0, 1.0], 0.035), 3.5)
-        with self.assertRaises(ValueError):
+    def test_complete_ties(test_case):
+        true_labels = [1, 0, 1, 0]
+        test_case.assertGreater(cutoff(true_labels, [1.0, 1.0, 1.0, 1.0], 0.035), 1)
+        test_case.assertEqual(cutoff(true_labels, [4.0, 3.0, 3.0, 1.0], 0.035), 3.5)
+        with test_case.assertRaises(ValueError):
             cutoff([0, 0], [1.0, 0.0], 0.01)
-        with self.assertRaises(ValueError):
+        with test_case.assertRaises(ValueError):
             cutoff([1, 0], [np.nan, 1.0], 0.01)
 
-    def test_text_only(self):
-        self.assertEqual(script_group("Ёж. Кофе. 123"), "ru")
-        self.assertEqual(script_group("漢字🌏"), "default")
-        self.assertEqual(script_group("яяяxx"), "default")
-        self.assertEqual(script_group("x" * 2400 + "я" * 645200 + "x" * 2400), "default")
-        cfg = {"ru": {"cut": -2, "scale": 0.5}, "default": {"cut": 2, "scale": 1}}
+    def test_text_only(test_case):
+        test_case.assertEqual(script_group("Ёж. Кофе. 123"), "ru")
+        test_case.assertEqual(script_group("漢字🌏"), "default")
+        test_case.assertEqual(script_group("яяяxx"), "default")
+        test_case.assertEqual(script_group("x" * 2400 + "я" * 645200 + "x" * 2400), "default")
+        model_config = {"ru": {"cut": -2, "scale": 0.5}, "default": {"cut": 2, "scale": 1}}
         np.testing.assert_array_equal(
-            adjust(["ру", "en", " ", "EN"], [-2, 1, 100, 2], cfg), [1, 0, 0, 1]
+            adjust(["ру", "en", " ", "EN"], [-2, 1, 100, 2], model_config), [1, 0, 0, 1]
         )
-        with self.assertRaises(ValueError):
-            adjust(["text"], [], cfg)
+        with test_case.assertRaises(ValueError):
+            adjust(["text"], [], model_config)
 
-    def test_reject_holdout(self):
-        with self.assertRaises(AssertionError):
+    def test_reject_holdout(test_case):
+        with test_case.assertRaises(AssertionError):
             calibrate([dict(split="test")], np.zeros(1))
 
 
-@unittest.skipUnless((D / "final.jsonl").exists(), "requires locally prepared data")
+@unittest.skipUnless((dataset_dir / "final.jsonl").exists(), "Нужны подготовленные локальные данные")
 class DataTests(unittest.TestCase):
-    def test_domains_families_hashes(self):
-        domains = {}
-        homes = {}
-        for r in read(D / "final.jsonl"):
-            self.assertEqual(sha(r["text"]), r["text_hash"])
-            self.assertEqual(
-                domains.setdefault(r["domain"], r["source_document_id"]), r["source_document_id"]
+    def test_domains_families_hashes(test_case):
+        site_domains = {}
+        source_groups = {}
+        for document_record in read(dataset_dir / "final.jsonl"):
+            test_case.assertEqual(sha(document_record["text"]), document_record["text_hash"])
+            test_case.assertEqual(
+                site_domains.setdefault(
+                    document_record["domain"], document_record["source_document_id"]
+                ),
+                document_record["source_document_id"],
             )
-            self.assertEqual(homes.setdefault(r["source_document_id"], r["split"]), r["split"])
-            if r["label"]:
-                self.assertEqual(r["generator_family"] == "Phi", r["split"] == "test")
+            test_case.assertEqual(
+                source_groups.setdefault(
+                    document_record["source_document_id"], document_record["split"]
+                ),
+                document_record["split"],
+            )
+            if document_record["label"]:
+                test_case.assertEqual(
+                    document_record["generator_family"] == "Phi", document_record["split"] == "test"
+                )
             else:
-                self.assertLess(r["crawl_date"], "2020")
-        for r in read(D / "web.jsonl"):
-            if r["label"]:
-                self.assertNotIn(r["domain"], domains)
-                self.assertNotIn(r["evidence"], r["text"])
+                test_case.assertLess(document_record["crawl_date"], "2020")
+        for document_record in read(dataset_dir / "web.jsonl"):
+            if document_record["label"]:
+                test_case.assertNotIn(document_record["domain"], site_domains)
+                test_case.assertNotIn(document_record["evidence"], document_record["text"])
             else:
-                self.assertEqual(homes[r["id"]], "test_human")
+                test_case.assertEqual(source_groups[document_record["id"]], "test_human")
 
-    def test_calibration_only(self):
-        from scripts.train import LOG, data
+    def test_calibration_only(test_case):
+        from scripts.train import data, training_log
 
-        _, _, cal = data()
-        if not MODEL_CONFIG.exists():
-            self.skipTest("awaiting freeze")
-        cfg = json.loads(MODEL_CONFIG.read_text())
-        with np.load(LOG / (cfg["trial"] + ".npz")) as f:
-            specs, low, stats = calibrate(cal, f["calibration"])
-        self.assertEqual(specs, cfg["calibration"])
-        self.assertEqual(low, cfg["low_threshold"])
-        self.assertTrue(all(m["fpr"] <= 0.035 and m["fixed_fpr"] <= 0.01 for m in stats.values()))
+        unused_item, unused_item, calibration_rows = data()
+        if not config_path.exists():
+            test_case.skipTest("Модель ещё не зафиксирована")
+        model_config = json.loads(config_path.read_text())
+        with np.load(training_log / (model_config["trial"] + ".npz")) as training_archive:
+            model_specs, low_threshold, statistics = calibrate(
+                calibration_rows, training_archive["calibration"]
+            )
+        test_case.assertEqual(model_specs, model_config["calibration"])
+        test_case.assertEqual(low_threshold, model_config["low_threshold"])
+        test_case.assertTrue(
+            all(
+                classifier["fpr"] <= 0.035 and classifier["fixed_fpr"] <= 0.01
+                for classifier in statistics.values()
+            )
+        )
 
 
 @unittest.skipUnless(
-    Path("models/gpu/detector.safetensors").exists(), "requires frozen detector weights"
+    Path("models/gpu/detector.safetensors").exists(), "Нужны веса контрольного детектора"
 )
 class InferenceTests(unittest.TestCase):
-    def test_offline_device_and_csv(self):
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+    def test_offline_device_and_csv(test_case):
+        compute_device = "cuda" if torch.cuda.is_available() else "cpu"
         with (
             patch.object(socket.socket, "connect", side_effect=AssertionError),
             patch.object(socket, "getaddrinfo", side_effect=AssertionError),
-            tempfile.TemporaryDirectory() as d,
+            tempfile.TemporaryDirectory() as temporary_dir,
         ):
-            model = WebDetector(device)
-            self.assertEqual(next(model.model.parameters()).device.type, device)
-            source, dest = Path(d) / "in", Path(d) / "out"
-            rows = [
-                dict(id=str(i), text=t)
-                for i, t in enumerate(["", "   ", "🧠", "Ё", "е\u0308", "Небо!" * 130000])
+            prediction_model = WebDetector(compute_device)
+            test_case.assertEqual(
+                next(prediction_model.prediction_model.parameters()).device.type, compute_device
+            )
+            source_name, destination = Path(temporary_dir) / "in", Path(temporary_dir) / "out"
+            document_rows = [
+                dict(id=str(row_index), text=text_item)
+                for row_index, text_item in enumerate(
+                    ["", "   ", "🧠", "Ё", "е\u0308", "Небо!" * 130000]
+                )
             ]
-            rows.append(dict(id='",🚲', text="Ё", lang="en", source_url="ignored"))
-            write(source, rows)
-            predict(source, dest, model)
-            before = dest.read_bytes()
-            with dest.open() as f:
-                actual = list(csv.DictReader(f))
-            self.assertEqual([x["id"] for x in actual], [r["id"] for r in rows])
-            self.assertEqual(actual[3]["score"], actual[-1]["score"])
-            self.assertEqual([float(r["score"]) for r in actual[:2]], [0.0, 0.0])
-            self.assertTrue(
+            document_rows.append(dict(id='",🚲', text="Ё", lang="en", source_url="ignored"))
+            write(source_name, document_rows)
+            predict(source_name, destination, prediction_model)
+            initial_value = destination.read_bytes()
+            with destination.open() as broken_path:
+                actual_value = list(csv.DictReader(broken_path))
+            test_case.assertEqual(
+                [sample_record["id"] for sample_record in actual_value],
+                [document_record["id"] for document_record in document_rows],
+            )
+            test_case.assertEqual(actual_value[3]["score"], actual_value[-1]["score"])
+            test_case.assertEqual(
+                [float(document_record["score"]) for document_record in actual_value[:2]], [0.0, 0.0]
+            )
+            test_case.assertTrue(
                 all(
-                    np.isfinite(float(r["score"])) and (float(r["score"]) >= 1) == bool(int(r["pred"]))
-                    for r in actual
+                    np.isfinite(float(document_record["score"]))
+                    and (float(document_record["score"]) >= 1) == bool(int(document_record["pred"]))
+                    for document_record in actual_value
                 )
             )
-            predict(source, dest, model)
-            self.assertEqual(before, dest.read_bytes())
-            write(source, rows + [rows[0]])
-            with self.assertRaises(ValueError):
-                predict(source, dest, model)
-            self.assertEqual(before, dest.read_bytes())
+            predict(source_name, destination, prediction_model)
+            test_case.assertEqual(initial_value, destination.read_bytes())
+            write(source_name, document_rows + [document_rows[0]])
+            with test_case.assertRaises(ValueError):
+                predict(source_name, destination, prediction_model)
+            test_case.assertEqual(initial_value, destination.read_bytes())
 
-    def test_weight_check(self):
-        cfg = json.loads(MODEL_CONFIG.read_text())
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "broken.json"
-            cfg["files"][next(iter(cfg["files"]))] = "0" * 64
-            f.write_text(json.dumps(cfg))
-            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
-                WebDetector("cpu", f)
+    def test_weight_check(test_case):
+        model_config = json.loads(config_path.read_text())
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            broken_path = Path(temporary_dir) / "broken.json"
+            model_config["files"][next(iter(model_config["files"]))] = "0" * 64
+            broken_path.write_text(json.dumps(model_config))
+            with test_case.assertRaisesRegex(ValueError, "Контрольная сумма не совпадает"):
+                WebDetector("cpu", broken_path)

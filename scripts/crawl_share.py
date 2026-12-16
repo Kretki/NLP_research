@@ -1,49 +1,48 @@
-"""Re-score the same frozen CC pilot. The original estimates remain intact."""
-
 import json
 from pathlib import Path
 
 from detector.data import read, write
-from detector.inference import MODEL_CONFIG, WebDetector
+from detector.inference import WebDetector, config_path
 from detector.torch_model import digest
 from scripts.cc_gpu import summarize
 from scripts.test_gpu import score_batched
 
-DEST = Path("results/detector")
+output_dir = Path("results/detector")
 
 
 def run():
-    assert digest(MODEL_CONFIG) == json.loads((DEST / "evaluation.json").read_text())["frozen"]
-    meta = json.loads(Path("data/manifests/fw_sample.json").read_text())
-    path = Path("data/cache/fw_inputs.jsonl")
-    assert digest(path) == meta["sha256"]
-    rows = list(read(path))
-    model = WebDetector()
-    scores = score_batched(model, rows)
-    for r, v in zip(rows, scores, strict=True):
-        del r["text"]
-        r.update(score=float(v), pred=int(v >= model.threshold))
-    write(DEST / "cc_predictions.jsonl", rows)
-    stats = json.loads((DEST / "detector.json").read_text())
-    # Historical negatives and held-out Phi positives are a scenario, not a population survey.
-    refs = {
-        lang: dict(
-            fp=stats[lang + "_archive"]["fp"],
-            n_neg=stats[lang + "_archive"]["n_neg"],
-            tp=stats[lang + "_phi"]["tp"],
-            n_pos=stats[lang + "_phi"]["n_pos"],
+    assert digest(config_path) == json.loads((output_dir / "evaluation.json").read_text())["frozen"]
+    metadata = json.loads(Path("data/manifests/fw_sample.json").read_text())
+    file_path = Path("data/cache/fw_inputs.jsonl")
+    assert digest(file_path) == metadata["sha256"]
+    document_rows = list(read(file_path))
+    prediction_model = WebDetector()
+    prediction_scores = score_batched(prediction_model, document_rows)
+    for document_record, model_score in zip(document_rows, prediction_scores, strict=True):
+        del document_record["text"]
+        document_record.update(
+            score=float(model_score), pred=int(model_score >= prediction_model.threshold)
         )
-        for lang in ["ru", "en"]
+    write(output_dir / "cc_predictions.jsonl", document_rows)
+    statistics = json.loads((output_dir / "detector.json").read_text())
+    # Сценарная оценка для архивов и Phi.
+    reference_sets = {
+        language_code: dict(
+            fp=statistics[language_code + "_archive"]["fp"],
+            n_neg=statistics[language_code + "_archive"]["n_neg"],
+            tp=statistics[language_code + "_phi"]["tp"],
+            n_pos=statistics[language_code + "_phi"]["n_pos"],
+        )
+        for language_code in ["ru", "en"]
     }
-    (DEST / "cc_assumptions.json").write_text(json.dumps(refs, indent=2))
+    (output_dir / "cc_assumptions.json").write_text(json.dumps(reference_sets, indent=2))
     summarize(
-        refs,
-        rows,
-        meta["eligible"],
-        model.profile(),
-        dest=DEST,
+        reference_sets,
+        document_rows,
+        metadata["eligible"],
+        prediction_model.profile(),
+        destination=output_dir,
         references={"en": "en", "ru": "ru"},
-        publish=False,
     )
 
 

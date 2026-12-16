@@ -1,109 +1,114 @@
-"""Model selection uses validation predictions only. Test hashes have no scores."""
-
 import csv
 import json
 
-from detector.data import PROC
+from detector.data import processed_dir
 from detector.runtime import Detector
-from detector.torch_model import OUT, ROOT, digest
-from scripts.train_gpu import LOG, dataset, measure
+from detector.torch_model import digest, project_root, results_dir
+from scripts.train_gpu import dataset, measure, training_log
 
 
 def all_trials():
     return [
-        json.loads(p.read_text())
-        for p in sorted(LOG.glob("*.json"))
-        if p.name.startswith(("mmBERT-", "multilingual-"))
+        json.loads(trial_path.read_text())
+        for trial_path in sorted(training_log.glob("*.json"))
+        if trial_path.name.startswith(("mmBERT-", "multilingual-"))
     ]
 
 
 def classic():
-    _, checks = dataset(True)
-    d = Detector()
-    y = d.predict([r["text"] for r in sum(checks.values(), [])])
-    stats = measure(checks, y)
-    print("hybrid, historical CPU AP objective", stats["objective"])
-    (LOG / "classic_validation.json").write_text(json.dumps(stats, indent=2))
+    unused_item, validation_checks = dataset(True)
+    detector_model = Detector()
+    model_scores = detector_model.predict(
+        [document_record["text"] for document_record in sum(validation_checks.values(), [])]
+    )
+    statistics = measure(validation_checks, model_scores)
+    print("hybrid, historical CPU AP objective", statistics["objective"])
+    (training_log / "classic_validation.json").write_text(json.dumps(statistics, indent=2))
 
 
 def freeze():
-    trials = all_trials()
-    assert len(trials) >= 14
-    ranking = sorted(trials, key=lambda t: -t["metrics"]["objective"])
-    winner = ranking[0]
-    for r in ranking:
-        m = r["metrics"]
+    trial_results = all_trials()
+    assert len(trial_results) >= 14
+    ranking_loss = sorted(trial_results, key=lambda text_item: -text_item["metrics"]["objective"])
+    best_candidate = ranking_loss[0]
+    for document_record in ranking_loss:
+        trial_metrics = document_record["metrics"]
         print(
-            r["name"],
-            round(m["objective"], 4),
-            round(m["web_dev"]["ap"], 4),
-            m["web_dev"]["fp"],
-            m["web_dev"]["tp"],
-            round(m["ru"]["ap"], 3),
+            document_record["name"],
+            round(trial_metrics["objective"], 4),
+            round(trial_metrics["web_dev"]["ap"], 4),
+            trial_metrics["web_dev"]["fp"],
+            trial_metrics["web_dev"]["tp"],
+            round(trial_metrics["ru"]["ap"], 3),
         )
-    table = []
-    for r in ranking:
-        m = r["metrics"]
-        row = dict(
-            model=r["name"],
-            objective=m["objective"],
-            fit_s=r["fit_s"],
-            embedding_s=r.get("embedding_s", 0),
-            score_s=r["score_s"],
-            peak_mib=r["peak_mib"],
-            rss_mib=r["rss_mib"],
-            learned_bytes=r["weights_bytes"],
+    table_rows = []
+    for document_record in ranking_loss:
+        trial_metrics = document_record["metrics"]
+        input_row = dict(
+            model=document_record["name"],
+            objective=trial_metrics["objective"],
+            fit_s=document_record["fit_s"],
+            embedding_s=document_record.get("embedding_s", 0),
+            score_s=document_record["score_s"],
+            peak_mib=document_record["peak_mib"],
+            rss_mib=document_record["rss_mib"],
+            learned_bytes=document_record["weights_bytes"],
         )
-        for key in ["val", "long_val", "web_dev", "ru", "en"]:
-            for f in ["ap", "f1", "tpr1", "auc", "fpr", "recall", "fixed_fpr", "fixed_tpr"]:
-                row[key + "_" + f] = m[key][f]
-        row["pareto"] = not any(
-            t["metrics"]["objective"] > m["objective"] and t["score_s"] <= r["score_s"] for t in ranking
+        for lookup_key in ["val", "long_val", "web_dev", "ru", "en"]:
+            for metric_name in ["ap", "f1", "tpr1", "auc", "fpr", "recall", "fixed_fpr", "fixed_tpr"]:
+                input_row[lookup_key + "_" + metric_name] = trial_metrics[lookup_key][metric_name]
+        input_row["pareto"] = not any(
+            trial_record["metrics"]["objective"] > trial_metrics["objective"]
+            and trial_record["score_s"] <= document_record["score_s"]
+            for trial_record in ranking_loss
         )
-        table.append(row)
-    with open("results/gpu/validation.csv", "w") as f:
-        out = csv.DictWriter(f, fieldnames=table[0])
-        out.writeheader()
-        out.writerows(table)
+        table_rows.append(input_row)
+    with open("results/gpu/validation.csv", "w") as metric_name:
+        csv_writer = csv.DictWriter(metric_name, fieldnames=table_rows[0])
+        csv_writer.writeheader()
+        csv_writer.writerows(table_rows)
     classic()
-    base = ROOT / "models/base" / winner["recipe"]["base"]
-    weights = OUT / (winner["name"] + ".safetensors")
-    assert digest(weights) == winner["sha256"]
-    paths = [
-        base / x
-        for x in [
+    base_model = project_root / "models/base" / best_candidate["recipe"]["base"]
+    weights_path = results_dir / (best_candidate["name"] + ".safetensors")
+    assert digest(weights_path) == best_candidate["sha256"]
+    file_paths = [
+        base_model / input_values
+        for input_values in [
             "config.json",
             "tokenizer_config.json",
             "special_tokens_map.json",
             "tokenizer.json",
-            "model.safetensors" if "e5" in base.name else "pytorch_model.bin",
+            "model.safetensors" if "e5" in base_model.name else "pytorch_model.bin",
         ]
     ]
-    if winner["recipe"]["mode"] == "full":
-        paths = paths[:-1]
-    files = {str(p.relative_to(ROOT)): digest(p) for p in [weights] + paths}
-    h = [
-        PROC / (key + ".jsonl")
-        for key in ("pairs", "web", "gpu_pairs", "fresh_web", "ru_pairs", "beemo")
+    if best_candidate["recipe"]["mode"] == "full":
+        file_paths = file_paths[:-1]
+    file_names = {
+        str(file_path.relative_to(project_root)): digest(file_path)
+        for file_path in [weights_path] + file_paths
+    }
+    input_paths = [
+        processed_dir / (lookup_key + ".jsonl")
+        for lookup_key in ("pairs", "web", "gpu_pairs", "fresh_web", "ru_pairs", "beemo")
     ]
-    best, low = winner["metrics"]["thresholds"]
-    final = dict(
-        name=winner["name"],
-        recipe=winner["recipe"],
-        revision=winner["revision"],
-        files=files,
-        datasets={str(p): digest(p) for p in h},
-        threshold=best,
-        low_threshold=low,
-        objective=winner["metrics"]["objective"],
+    best_result, low_threshold = best_candidate["metrics"]["thresholds"]
+    final_rows = dict(
+        name=best_candidate["name"],
+        recipe=best_candidate["recipe"],
+        revision=best_candidate["revision"],
+        files=file_names,
+        datasets={str(file_path): digest(file_path) for file_path in input_paths},
+        threshold=best_result,
+        low_threshold=low_threshold,
+        objective=best_candidate["metrics"]["objective"],
         selection="max weighted AP on val / long_val / web_dev",
         validation_sha256=digest("results/gpu/validation.csv"),
     )
-    target = OUT / "selected.json"
-    if target.exists() and json.loads(target.read_text()) != final:
-        raise RuntimeError("Already frozen")
-    target.write_text(json.dumps(final, indent=2))
-    print("frozen", winner["name"], best, low)
+    target_value = results_dir / "selected.json"
+    if target_value.exists() and json.loads(target_value.read_text()) != final_rows:
+        raise RuntimeError("Модель уже зафиксирована.")
+    target_value.write_text(json.dumps(final_rows, indent=2))
+    print("frozen", best_candidate["name"], best_result, low_threshold)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+{
+  "seed": 47291,
+  "public_use": "secondary supervised protocol with explicit user permission, groups by domain",
+  "partitions": {
+    "public": "development fit 60%, tuning 20%, threshold calibration 20%. Outer OOF 3 folds, inside each independent calibration and OOF for base predictions. Strict LOFO excludes all external trained branches.",
+    "archive": "disjoint sites, train / dev / calibration / locked. No hard mining on held sites.",
+    "detect": "only train groups for fitting. test split excluded from all development. Reserve Gemini generation for locked transfer. Qwen-Max treated as editor.",
+    "trace": "group by topic_id across both files",
+    "slop": "group by original doc_id"
+  },
+  "primary_metric": "macro AP on development sets with explicit FPR check on archival documents",
+  "strict_fpr": 0.01,
+  "thresholds": [
+    "f1",
+    "strict",
+    "precision"
+  ],
+  "input_limit": 10000,
+  "deploy": "No replacement of default release without successful independent source checks",
+  "locked": "Never fit model, choose architecture or tune thresholds using locked results"
+}

@@ -1,14 +1,12 @@
-"""Reviewed HTML paragraph boundaries. Never include a disclosure in the model text."""
-
 import re
 from pathlib import Path
 
-from detector.data import RAW, domain, norm, read, record, sha, shingles, write
+from detector.data import domain, norm, raw_data_dir, read, record, sha, shingles, write
 from detector.web import extract, topic
-from scripts.corpus import D, M, previous
+from scripts.corpus import dataset_dir, manifest_dir, previous
 
-# Zero-based text lines after HTML extraction. End is exclusive.
-LOCATORS = {
+# Нумерация строк с нуля, правая граница исключена.
+passage_locations = {
     4: (11, 28, 10, "Written by ChatGPT", "ChatGPT"),
     9: (1, 9, 0, "composed by Claude", "Claude"),
     11: (1, 30, 0, "completely written by Claude", "Claude"),
@@ -19,7 +17,7 @@ LOCATORS = {
     3: (6, 12, 51, "minor amendments", "ChatGPT"),
     10: (0, 16, 37, "first draft of this post was written by Claude", "Claude"),
 }
-SKIP = {
+skipped_indices = {
     2,
     5,
     6,
@@ -76,53 +74,80 @@ SKIP = {
 
 
 def build():
-    urls = Path("configs/holdout_urls.txt").read_text().splitlines()
-    allrows = list(read(D / "originals.jsonl")) + list(previous())
-    used = {domain(x["source_url"]) for x in allrows}
-    known = set().union(*(shingles(x["text"]) for x in allrows))
-    out = []
-    for j, r in enumerate(x for x in allrows if x["split"] == "test_human" and x["lang"] == "en"):
-        if j >= 130 or j in SKIP:
+    page_urls = Path("configs/holdout_urls.txt").read_text().splitlines()
+    all_rows = list(read(dataset_dir / "originals.jsonl")) + list(previous())
+    used_ids = {domain(source_record["source_url"]) for source_record in all_rows}
+    known_groups = set().union(*(shingles(source_record["text"]) for source_record in all_rows))
+    output_rows = []
+    for item_index, document_record in enumerate(
+        source_record
+        for source_record in all_rows
+        if source_record["split"] == "test_human" and source_record["lang"] == "en"
+    ):
+        if item_index >= 130 or item_index in skipped_indices:
             continue
-        out.append(
+        output_rows.append(
             dict(
-                r,
-                topic=topic(r["text"]),
+                document_record,
+                topic=topic(document_record["text"]),
                 archive="https://huggingface.co/datasets/allenai/c4/resolve/1588ec454efa1a09f29cd18ddd04fe05fc8653a2/en/c4-train.00000-of-01024.json.gz#row="
-                + str(r["row"]),
+                + str(document_record["row"]),
             )
         )
-    for i, (a, b, ev, proof, model) in LOCATORS.items():
-        url = urls[i]
-        html = (RAW / (sha(url) + ".html")).read_text()
-        lines = extract(html).splitlines()
-        assert proof in lines[ev] and not a <= ev < b
-        s = norm(" ".join(lines[a:b]))
-        assert not re.search(r"(?i)written by (?:chatgpt|claude)|composed by claude|https?://", s)
-        assert len(s) > 400 and len(shingles(s) & known) < 0.20 * len(shingles(s))
-        assert domain(url) not in used
-        used.add(domain(url))
-        known.update(shingles(s))
-        level = "Silver" if i in (3, 10) else "Gold"
-        r = record("published", i, url, s, "test_web")
-        r.update(
-            label=1,
-            generator=model,
-            generator_family=model,
-            generation_type="published",
-            label_confidence=level,
-            provenance="article-specific disclosure",
-            evidence=proof,
-            evidence_line=ev,
-            body_range=[a, b],
-            html_sha256=sha(html),
-            topic=topic(s),
+    for row_index, (
+        passage_start,
+        passage_end,
+        evaluation_data,
+        evidence_text,
+        prediction_model,
+    ) in passage_locations.items():
+        page_url = page_urls[row_index]
+        html_content = (raw_data_dir / (sha(page_url) + ".html")).read_text()
+        text_lines = extract(html_content).splitlines()
+        assert (
+            evidence_text in text_lines[evaluation_data]
+            and not passage_start <= evaluation_data < passage_end
         )
-        out.append(r)
-        print(i, level, len(s))
-    print("archived controls", sum(not x["label"] for x in out))
-    write(D / "web.jsonl", out)
-    write(M / "web.jsonl", [{k: v for k, v in x.items() if k != "text"} for x in out])
+        extracted_text = norm(" ".join(text_lines[passage_start:passage_end]))
+        assert not re.search(
+            r"(?i)written by (?:chatgpt|claude)|composed by claude|https?://", extracted_text
+        )
+        assert len(extracted_text) > 400 and len(shingles(extracted_text) & known_groups) < 0.20 * len(
+            shingles(extracted_text)
+        )
+        assert domain(page_url) not in used_ids
+        used_ids.add(domain(page_url))
+        known_groups.update(shingles(extracted_text))
+        confidence_level = "Silver" if row_index in (3, 10) else "Gold"
+        document_record = record("published", row_index, page_url, extracted_text, "test_web")
+        document_record.update(
+            label=1,
+            generator=prediction_model,
+            generator_family=prediction_model,
+            generation_type="published",
+            label_confidence=confidence_level,
+            provenance="article-specific disclosure",
+            evidence=evidence_text,
+            evidence_line=evaluation_data,
+            body_range=[passage_start, passage_end],
+            html_sha256=sha(html_content),
+            topic=topic(extracted_text),
+        )
+        output_rows.append(document_record)
+        print(row_index, confidence_level, len(extracted_text))
+    print("archived controls", sum(not source_record["label"] for source_record in output_rows))
+    write(dataset_dir / "web.jsonl", output_rows)
+    write(
+        manifest_dir / "web.jsonl",
+        [
+            {
+                field_name: field_value
+                for field_name, field_value in source_record.items()
+                if field_name != "text"
+            }
+            for source_record in output_rows
+        ],
+    )
 
 
 if __name__ == "__main__":

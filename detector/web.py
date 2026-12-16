@@ -1,4 +1,4 @@
-"""Research only. Never imported by predict.py."""
+"""Сетевая загрузка и извлечение текста."""
 
 import html
 import ipaddress
@@ -10,79 +10,94 @@ from urllib.parse import urlsplit
 
 from lxml import html as dom
 
-from .data import PROC, RAW, norm, read, record, sha, write
+from .data import norm, processed_dir, raw_data_dir, read, record, sha, write
 
 
-def extract(markup):
-    root = dom.fromstring(markup, parser=dom.HTMLParser(no_network=True))
-    for el in root.xpath(
+def extract(markup_text):
+    html_root = dom.fromstring(markup_text, parser=dom.HTMLParser(no_network=True))
+    for html_element in html_root.xpath(
         "//script|//style|//nav|//footer|//header|//aside|//form|//noscript|//iframe|//*[@hidden]"
     ):
-        el.drop_tree()
-    boxes = root.xpath("//article") or root.xpath("//main") or [root]
-    box = max(boxes, key=lambda el: len(el.text_content()))
-    parts = [norm(p.text_content()) for p in box.xpath(".//p|.//li[not(.//p)]|.//h2")]
-    text = "\n".join(
-        x
-        for x in parts
-        if x and not re.search("(?i)accept all cookies|subscribe to our newsletter|cookie policy", x)
+        html_element.drop_tree()
+    content_elements = html_root.xpath("//article") or html_root.xpath("//main") or [html_root]
+    content_element = max(content_elements, key=lambda html_element: len(html_element.text_content()))
+    text_parts = [
+        norm(paragraph_node.text_content())
+        for paragraph_node in content_element.xpath(".//p|.//li[not(.//p)]|.//h2")
+    ]
+    document_text = "\n".join(
+        text_part
+        for text_part in text_parts
+        if text_part
+        and not re.search("(?i)accept all cookies|subscribe to our newsletter|cookie policy", text_part)
     )
-    return text or norm(box.text_content())
+    return document_text or norm(content_element.text_content())
 
 
-def check_url(url):
-    u = urlsplit(url)
+def check_url(page_url):
+    parsed_url = urlsplit(page_url)
     if (
-        u.scheme not in ("http", "https")
-        or not u.hostname
-        or u.username
-        or u.password
-        or u.port not in (None, 80, 443)
+        parsed_url.scheme not in ("http", "https")
+        or not parsed_url.hostname
+        or parsed_url.username
+        or parsed_url.password
+        or parsed_url.port not in (None, 80, 443)
     ):
-        raise ValueError("Only public HTTP(S) pages")
-    for addr in socket.getaddrinfo(u.hostname, u.port or 443):
-        if not ipaddress.ip_address(addr[4][0]).is_global:
-            raise ValueError("Local address")
+        raise ValueError("Допускаются только общедоступные страницы HTTP и HTTPS.")
+    for ip_address in socket.getaddrinfo(parsed_url.hostname, parsed_url.port or 443):
+        if not ipaddress.ip_address(ip_address[4][0]).is_global:
+            raise ValueError("Загрузка с локального адреса запрещена.")
 
 
 class Redirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        check_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+    def redirect_request(
+        redirect_handler,
+        http_request,
+        response_stream,
+        status_code,
+        status_message,
+        http_headers,
+        redirect_url,
+    ):
+        check_url(redirect_url)
+        return super().redirect_request(
+            http_request, response_stream, status_code, status_message, http_headers, redirect_url
+        )
 
 
-def fetch(url):
-    check_url(url)
-    RAW.mkdir(parents=True, exist_ok=True)
-    cache = RAW / (sha(url) + ".html")
-    if not cache.exists():
+def fetch(page_url):
+    check_url(page_url)
+    raw_data_dir.mkdir(parents=True, exist_ok=True)
+    cache_path = raw_data_dir / (sha(page_url) + ".html")
+    if not cache_path.exists():
         time.sleep(1.5)
-        req = urllib.request.Request(url, headers={"User-Agent": "NLPResearch/1.0"})
-        with urllib.request.build_opener(Redirect).open(req, timeout=12) as res:
-            if res.headers.get_content_type() != "text/html":
-                raise ValueError("Expected HTML")
-            b = res.read(4_000_001)
-            if len(b) > 4_000_000:
-                raise ValueError("Page too large")
-            text = b.decode(res.headers.get_content_charset() or "utf8", errors="replace")
-            cache.write_text(text, encoding="utf8")
-    return cache.read_text(encoding="utf8")
+        http_request = urllib.request.Request(page_url, headers={"User-Agent": "NLPResearch/1.0"})
+        with urllib.request.build_opener(Redirect).open(http_request, timeout=12) as http_response:
+            if http_response.headers.get_content_type() != "text/html":
+                raise ValueError("В ответе сервера отсутствует HTML.")
+            response_bytes = http_response.read(4_000_001)
+            if len(response_bytes) > 4_000_000:
+                raise ValueError("Размер страницы превышает допустимый предел.")
+            document_text = response_bytes.decode(
+                http_response.headers.get_content_charset() or "utf8", errors="replace"
+            )
+            cache_path.write_text(document_text, encoding="utf8")
+    return cache_path.read_text(encoding="utf8")
 
 
-def strip_disclosures(text):
+def strip_disclosures(document_text):
     return " ".join(
-        s
-        for s in re.split(r"(?<=[.!?])\s+", norm(text))
+        paragraph_text
+        for paragraph_text in re.split(r"(?<=[.!?])\s+", norm(document_text))
         if not re.search(
             r"(?i)written (entirely )?by (an? )?(ai|chatgpt|claude)|created by Claude|blog content is also AI-generated|every post is an example of AI-generated|as an AI language model|текст (?:написан|создан) (?:нейросетью|ChatGPT)",
-            s,
+            paragraph_text,
         )
     )
 
 
-# Exclude catalogues, aggregated listings, broken extraction and ambiguous pages
-# flagged in the manual review of the provisional C4 samples before scoring.
-EXCLUDE = {
+# Страницы исключены при ручной проверке до оценки.
+excluded_indices = {
     199,
     203,
     212,
@@ -133,7 +148,7 @@ EXCLUDE = {
     597,
     611,
 }
-CATEGORIES = {
+topic_patterns = {
     "news": "news|report|announced|police|minister|president|election",
     "technology": "software|technology|server|computer|usb|digital|data|code",
     "science": "scientific|research|study|university|planet|science",
@@ -147,80 +162,103 @@ CATEGORIES = {
 }
 
 
-def topic(s):
-    return next((k for k, v in CATEGORIES.items() if re.search(r"\b(" + v + r")\b", s, re.I)), "other")
+def topic(document_text):
+    return next(
+        (
+            topic_name
+            for topic_name, topic_regex in topic_patterns.items()
+            if re.search(r"\b(" + topic_regex + r")\b", document_text, re.I)
+        ),
+        "other",
+    )
 
 
 def prepare():
-    rows = []
-    for r in read(PROC / "archive.jsonl"):
-        if r["row"] in EXCLUDE:
+    document_rows = []
+    for document_record in read(processed_dir / "archive.jsonl"):
+        if document_record["row"] in excluded_indices:
             continue
-        s = strip_disclosures(r["text"])
-        rows.append(
+        document_text = strip_disclosures(document_record["text"])
+        document_rows.append(
             dict(
-                r,
-                text=s,
-                text_hash=sha(s),
-                length_chars=len(s),
-                topic=topic(s),
+                document_record,
+                text=document_text,
+                text_hash=sha(document_text),
+                length_chars=len(document_text),
+                topic=topic(document_text),
                 extraction="C4 plaintext, whitespace collapsed",
             )
         )
-    for i, x in enumerate(read(RAW / "disclosures.jsonl")):
-        s = strip_disclosures(" ".join(x["parts"]))
-        r = record("published", i, x["source_url"], s, x["split"])
-        if r["domain"] == "wordpress.com":
-            r["domain"] = urlsplit(x["source_url"]).hostname
-        rows.append(
+    for row_index, page_details in enumerate(read(raw_data_dir / "disclosures.jsonl")):
+        document_text = strip_disclosures(" ".join(page_details["parts"]))
+        document_record = record(
+            "published", row_index, page_details["source_url"], document_text, page_details["split"]
+        )
+        if document_record["domain"] == "wordpress.com":
+            document_record["domain"] = urlsplit(page_details["source_url"]).hostname
+        document_rows.append(
             dict(
-                r,
+                document_record,
                 label=1,
-                topic=x["topic"],
-                generator=x["generator"],
-                generator_family=x["generator"].split()[0],
-                label_confidence="Silver" if x["split"] == "silver" else "Gold",
-                provenance=x["provenance"],
+                topic=page_details["topic"],
+                generator=page_details["generator"],
+                generator_family=page_details["generator"].split()[0],
+                label_confidence="Silver" if page_details["split"] == "silver" else "Gold",
+                provenance=page_details["provenance"],
                 generation_type="published",
                 archive=None,
                 extraction="manual paragraph selection from rendered article, outside byline",
                 selectors=[
-                    dict(words=len(y.split()), hash=sha(y), start=" ".join(y.split()[:5]))
-                    for y in x["parts"]
+                    dict(
+                        words=len(text_fragment.split()),
+                        hash=sha(text_fragment),
+                        start=" ".join(text_fragment.split()[:5]),
+                    )
+                    for text_fragment in page_details["parts"]
                 ],
-                with_disclosure=x["disclosure"] + " " + " ".join(x["parts"]),
+                with_disclosure=page_details["disclosure"] + " " + " ".join(page_details["parts"]),
             )
         )
-    assert len({r["domain"] for r in rows}) == len(rows)
-    write(PROC / "web.jsonl", rows)
+    assert len({document_record["domain"] for document_record in document_rows}) == len(document_rows)
+    write(processed_dir / "web.jsonl", document_rows)
     write(
         "data/manifests/web.jsonl",
-        ({k: v for k, v in r.items() if k not in ("text", "with_disclosure")} for r in rows),
+        (
+            {
+                field_name: field_value
+                for field_name, field_value in document_record.items()
+                if field_name not in ("text", "with_disclosure")
+            }
+            for document_record in document_rows
+        ),
     )
     controlled = []
-    for x in read("data/controlled.jsonl"):
-        page = (
+    for page_details in read("data/controlled.jsonl"):
+        page_record = (
             "<nav>Home</nav><article>"
-            + "".join("<p>" + html.escape(p) + "</p>" for p in x["text"].split("\n"))
+            + "".join(
+                "<p>" + html.escape(paragraph_text) + "</p>"
+                for paragraph_text in page_details["text"].split("\n")
+            )
             + "</article><footer>Copyright</footer>"
         )
-        s = norm(extract(page))
-        assert s == norm(x["text"])
+        document_text = norm(extract(page_record))
+        assert document_text == norm(page_details["text"])
         controlled.append(
             dict(
-                x,
-                text=s,
+                page_details,
+                text=document_text,
                 split="controlled",
                 source="controlled",
                 domain="local",
                 label=1,
                 generation_type="topic",
                 generator="GPT-6",
-                text_hash=sha(s),
-                length_chars=len(s),
+                text_hash=sha(document_text),
+                length_chars=len(document_text),
             )
         )
-    write(PROC / "controlled.jsonl", controlled)
+    write(processed_dir / "controlled.jsonl", controlled)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1203 @@
+{
+  "created": "2026-09-25",
+  "aiw_ru_version": "2.0.0rc2",
+  "git_commit": "a4e6d3f+правки",
+  "environment": {
+    "python": "3.13.15",
+    "torch": "2.14.0+cu130",
+    "transformers": "5.17.0",
+    "tokenizers": "0.23.2",
+    "onnxruntime": "1.30.0",
+    "numpy": "2.5.3",
+    "scikit-learn": "1.9.1",
+    "platform": "Linux 6.6.122+, x86_64, 2 ядра",
+    "cuda": "13.0",
+    "device": "cuda",
+    "gpu": "Tesla T4",
+    "onnx": "1.23.0",
+    "evaluate_python": "3.14.6",
+    "evaluate_torch": "2.14.0",
+    "evaluate_platform": "Darwin 25.6.0, arm64, 8 ядер"
+  },
+  "dataset": {
+    "repo": "iitolstykh/LLMTrace_classification",
+    "revision": "252e21e3dca713bc82bc3c1ef73bf533d7c9fc7e",
+    "language": "ru",
+    "limit": 0,
+    "eval_limit": 0,
+    "train": 237929,
+    "valid": 49747,
+    "test": 52521
+  },
+  "params": {
+    "base": "sergeyzh/rubert-mini-frida",
+    "base_revision": "32a82388a9f99c99eca74494731f7ee6e9a9fe3a",
+    "base_license": "mit",
+    "parameters": 32263130,
+    "max_length": 512,
+    "normalize": true,
+    "normalize_rules": "3eae208e",
+    "epochs": 3.0,
+    "lr": 0.0001,
+    "batch": 32,
+    "warmup": 0.06,
+    "weight_decay": 0.01,
+    "patience": 3,
+    "evals_per_epoch": 2,
+    "seed": 1,
+    "optimizer": "AdamW",
+    "scheduler": "linear with warmup",
+    "grad_clip": 1.0,
+    "truncated_share": {
+      "train": 0.1006098457943336,
+      "valid": 0.10038796309325186,
+      "test": 0.10468193674910987
+    },
+    "device": "cuda",
+    "gpu": "Tesla T4",
+    "precision": "fp16",
+    "precision_reason": "GPU без bf16 (T4): fp16 с масштабированием потерь (GradScaler)",
+    "steps": 22308,
+    "steps_total": 22308,
+    "steps_per_epoch": 7436,
+    "eval_every": 3718,
+    "best_step": 22308,
+    "best_epoch": 3.0,
+    "train_seconds": 3993.633776411,
+    "texts_per_second": 178.73121071243202,
+    "early_stopped": false,
+    "license": "mit",
+    "shipped": "onnx_fp32",
+    "shipped_file": "onnx/model.onnx",
+    "weights_choice": "auto",
+    "int8_max_drop": 0.002,
+    "int8_max_changes": 0.005,
+    "int8_label_changes": {
+      "valid": 0.0059903109735260415
+    },
+    "int8_valid_only": true,
+    "probs_source": "onnx",
+    "onnx_texts": null,
+    "size_mb": 130.002897,
+    "external_data": false,
+    "hardware": "обучение: Tesla T4; оценка и задержка: Apple M1, 8 ядер",
+    "why": "`sergeyzh/rubert-mini-frida` — середина пилота, дистилляция FRIDA в BERT на $7$ слоёв. В первый финал она не прошла. Позже её дообучили на полном train по тому же рецепту, что tiny2 и RuModernBERT, чтобы между быстрой и точной моделью был промежуточный вариант."
+  },
+  "test": {
+    "accuracy": 0.9476971116315379,
+    "classes": {
+      "human": {
+        "precision": 0.9641046037585761,
+        "recall": 0.9054489424289116,
+        "f1": 0.9338566372107582,
+        "support": 21417
+      },
+      "ai": {
+        "precision": 0.9375135001697165,
+        "recall": 0.9767875514403292,
+        "f1": 0.9567476500133835,
+        "support": 31104
+      }
+    },
+    "macro": {
+      "precision": 0.9508090519641463,
+      "recall": 0.9411182469346204,
+      "f1": 0.9453021436120708
+    },
+    "roc_auc": 0.9908786502170019,
+    "roc_auc_created": 0.991972914141175
+  },
+  "valid": {
+    "accuracy": 0.9475546264096327,
+    "roc_auc": 0.9915611218266558
+  },
+  "detector": {
+    "accuracy": 0.5034367205498753,
+    "classes": {
+      "human": {
+        "precision": 0.4481462535862821,
+        "recall": 0.940841387682682,
+        "f1": 0.6071105754745405,
+        "support": 21417
+      },
+      "ai": {
+        "precision": 0.8323630590103201,
+        "recall": 0.20225694444444445,
+        "f1": 0.32543582846205577,
+        "support": 31104
+      }
+    },
+    "macro": {
+      "precision": 0.6402546562983011,
+      "recall": 0.5715491660635632,
+      "f1": 0.46627320196829813
+    },
+    "threshold": 40,
+    "roc_auc": 0.6151914483881309,
+    "roc_auc_created": 0.5974106480620506
+  },
+  "genres": [
+    {
+      "genre": "article",
+      "human": 5109,
+      "ai": 5343,
+      "accuracy": 0.9489092996555684,
+      "roc_auc": 0.993233290058129,
+      "detector_roc_auc": 0.7089272500697594
+    },
+    {
+      "genre": "factual",
+      "human": 1383,
+      "ai": 2209,
+      "accuracy": 0.9259465478841871,
+      "roc_auc": 0.983183073779225,
+      "detector_roc_auc": 0.6726439887831512
+    },
+    {
+      "genre": "news",
+      "human": 3326,
+      "ai": 3488,
+      "accuracy": 0.9374816554153214,
+      "roc_auc": 0.9902608703597455,
+      "detector_roc_auc": 0.5657629267185975
+    },
+    {
+      "genre": "poetry",
+      "human": 3561,
+      "ai": 3383,
+      "accuracy": 0.9357718894009217,
+      "roc_auc": 0.9842716730488261,
+      "detector_roc_auc": 0.487962965960516
+    },
+    {
+      "genre": "question",
+      "human": 1932,
+      "ai": 5894,
+      "accuracy": 0.9629440327114746,
+      "roc_auc": 0.9942283920694168,
+      "detector_roc_auc": 0.7293824350973479
+    },
+    {
+      "genre": "review",
+      "human": 2678,
+      "ai": 4019,
+      "accuracy": 0.9583395550246379,
+      "roc_auc": 0.9925504618558486,
+      "detector_roc_auc": 0.638441079257396
+    },
+    {
+      "genre": "short_form",
+      "human": 450,
+      "ai": 3000,
+      "accuracy": 0.9544927536231884,
+      "roc_auc": 0.9840766666666666,
+      "detector_roc_auc": 0.5558255555555556
+    },
+    {
+      "genre": "story",
+      "human": 2978,
+      "ai": 3768,
+      "accuracy": 0.9482656388971242,
+      "roc_auc": 0.9935080362859127,
+      "detector_roc_auc": 0.570456035341977
+    }
+  ],
+  "lengths": [
+    {
+      "bucket": "0–49",
+      "n": 14742,
+      "accuracy": 0.9272147605480939,
+      "roc_auc": 0.984076945183373
+    },
+    {
+      "bucket": "50–149",
+      "n": 17766,
+      "accuracy": 0.9447258808960937,
+      "roc_auc": 0.9909560906084197
+    },
+    {
+      "bucket": "150–399",
+      "n": 16327,
+      "accuracy": 0.9699271145954553,
+      "roc_auc": 0.9952807267819526
+    },
+    {
+      "bucket": "400 и больше",
+      "n": 3686,
+      "accuracy": 0.9454693434617472,
+      "roc_auc": 0.9821071069115551
+    }
+  ],
+  "prompt_types": [
+    {
+      "prompt_type": "create",
+      "n": 14064,
+      "recall": 0.9788822525597269
+    },
+    {
+      "prompt_type": "delete",
+      "n": 5966,
+      "recall": 0.957257794166946
+    },
+    {
+      "prompt_type": "expand",
+      "n": 4850,
+      "recall": 0.9849484536082475
+    },
+    {
+      "prompt_type": "update",
+      "n": 6224,
+      "recall": 0.9844151670951157
+    }
+  ],
+  "generators": [
+    {
+      "model": "gpt-3.5",
+      "n": 4772,
+      "recall": 0.9893126571668064
+    },
+    {
+      "model": "gpt-4o",
+      "n": 3884,
+      "recall": 0.9881565396498455
+    },
+    {
+      "model": "databricks/dbrx-instruct",
+      "n": 1513,
+      "recall": 0.9623265036351619
+    },
+    {
+      "model": "google/gemma-2-27b-it",
+      "n": 1498,
+      "recall": 0.9886515353805073
+    },
+    {
+      "model": "01-ai/Yi-1.5-34B-Chat",
+      "n": 1472,
+      "recall": 0.9816576086956522
+    },
+    {
+      "model": "yandex/YandexGPT-5-Lite-8B-instruct",
+      "n": 1469,
+      "recall": 0.9611980939414567
+    },
+    {
+      "model": "CohereForAI/c4ai-command-r-08-2024",
+      "n": 1461,
+      "recall": 0.9952087611225188
+    },
+    {
+      "model": "unsloth/Llama-3.3-70B-Instruct",
+      "n": 1452,
+      "recall": 0.977961432506887
+    },
+    {
+      "model": "Qwen/Qwen2.5-72B-Instruct",
+      "n": 1449,
+      "recall": 0.9827467218771566
+    },
+    {
+      "model": "mistralai/Ministral-8B-Instruct-2410",
+      "n": 1396,
+      "recall": 0.9369627507163324
+    },
+    {
+      "model": "Qwen/QwQ-32B",
+      "n": 1386,
+      "recall": 0.9826839826839827
+    },
+    {
+      "model": "GigaChat-Max",
+      "n": 1266,
+      "recall": 0.9865718799368088
+    },
+    {
+      "model": "gigachat",
+      "n": 1181,
+      "recall": 0.947502116850127
+    },
+    {
+      "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+      "n": 942,
+      "recall": 0.9777070063694268
+    },
+    {
+      "model": "WizardLM-2-7B",
+      "n": 891,
+      "recall": 0.9854096520763187
+    }
+  ],
+  "variants": {
+    "torch": {
+      "valid": {
+        "roc_auc": 0.9915616827573975,
+        "accuracy": 0.947574728124309,
+        "logloss": 0.2194741666316986
+      },
+      "test": {
+        "roc_auc": 0.990879686763534,
+        "accuracy": 0.9477351916376306,
+        "logloss": 0.22388239204883575
+      }
+    },
+    "onnx_fp32": {
+      "valid": {
+        "roc_auc": 0.9915611218266558,
+        "accuracy": 0.9475546264096327,
+        "logloss": 0.2195131629705429
+      },
+      "test": {
+        "roc_auc": 0.9908786502170019,
+        "accuracy": 0.9476971116315379,
+        "logloss": 0.2239251583814621
+      }
+    },
+    "onnx_int8": {
+      "valid": {
+        "roc_auc": 0.9913228886801297,
+        "accuracy": 0.9457454720887691,
+        "logloss": 0.22774693369865417
+      }
+    }
+  },
+  "long_texts": {
+    "rule": "head",
+    "valid": {
+      "texts": 4994,
+      "head": {
+        "roc_auc": 0.9847070762892813,
+        "accuracy": 0.9523428113736484,
+        "logloss": 0.22183240950107574
+      },
+      "mean_of_windows": {
+        "roc_auc": 0.9806608555854203,
+        "accuracy": 0.9513416099319183,
+        "logloss": 0.17589961900087164
+      }
+    },
+    "test": {
+      "texts": 5498,
+      "head": {
+        "roc_auc": 0.9829612041736554,
+        "accuracy": 0.9483448526736995,
+        "logloss": 0.23621107637882233
+      },
+      "mean_of_windows": {
+        "roc_auc": 0.9767118546433249,
+        "accuracy": 0.9425245543834122,
+        "logloss": 0.19227965621495594
+      }
+    }
+  },
+  "parity": {
+    "fp32": {
+      "texts": 300,
+      "max_abs_diff": 1.0371208190917969e-05,
+      "mean_abs_diff": 5.106092260120931e-08,
+      "same_label": 1.0
+    },
+    "int8": {
+      "texts": 300,
+      "max_abs_diff": 0.6358659863471985,
+      "mean_abs_diff": 0.004574701655656099,
+      "same_label": 0.9966666666666667
+    },
+    "spec_vs_batch_max_abs_diff": 8.940696716308594e-08,
+    "spec_vs_eval": {
+      "texts": 300,
+      "max_abs_diff": 5.21540641784668e-08,
+      "mean_abs_diff": 1.753990848859151e-10
+    }
+  },
+  "sizes_mb": {
+    "onnx_fp32": 130.002897,
+    "onnx_int8": 33.248729,
+    "safetensors": 129.0666,
+    "tokenizer": 2.414074
+  },
+  "latency": [
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 22.51564549806062
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 11.8545625009574
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 7.096896006260067
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 12.875854008598253
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 8.859041990945116
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 8,
+      "ms": 8.56072902388405
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 137.22306248382665
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 94.74637449602596
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 44.821416508057155
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 71.16600050358102
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 60.334104506182484
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 8,
+      "ms": 23.53672949539032
+    }
+  ],
+  "latency_cpu": "Apple M1, 8 ядер",
+  "latency_x86": [
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 22.93117649969645
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 17.917414500061568
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 1,
+      "ms": 20.158171499588207
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 128,
+      "threads": 2,
+      "ms": 20.401489499818126
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 128,
+      "threads": 2,
+      "ms": 17.313676999947347
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 128,
+      "threads": 2,
+      "ms": 22.787174500081164
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 216.16239950026284
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 151.32305099996302
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 1,
+      "ms": 89.88521600031163
+    },
+    {
+      "runtime": "onnxruntime fp32",
+      "tokens": 512,
+      "threads": 2,
+      "ms": 157.3962544994174
+    },
+    {
+      "runtime": "onnxruntime int8",
+      "tokens": 512,
+      "threads": 2,
+      "ms": 137.4405255005513
+    },
+    {
+      "runtime": "torch fp32",
+      "tokens": 512,
+      "threads": 2,
+      "ms": 99.66399150016514
+    }
+  ],
+  "latency_x86_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz, 2 ядра",
+  "install": [
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "aarch64-apple-darwin",
+      "mb": 126.922721
+    },
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 156.395961
+    },
+    {
+      "stack": "onnxruntime + tokenizers",
+      "packages": [
+        "onnxruntime==1.30.0",
+        "tokenizers==0.23.2"
+      ],
+      "platform": "x86_64-pc-windows-msvc",
+      "mb": 111.853216
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "aarch64-apple-darwin",
+      "mb": 668.87818
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 5648.723641
+    },
+    {
+      "stack": "torch (CPU) + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-manylinux_2_28",
+      "mb": 908.112468
+    },
+    {
+      "stack": "torch + transformers",
+      "packages": [
+        "torch==2.14.0",
+        "transformers==5.17.0"
+      ],
+      "platform": "x86_64-pc-windows-msvc",
+      "mb": 641.526493
+    }
+  ],
+  "shortcuts": [
+    {
+      "cue": "длина, знаков",
+      "roc_auc": 0.5516485344269486,
+      "separation": 0.5516485344269486
+    },
+    {
+      "cue": "переводов строк на 1000 знаков",
+      "roc_auc": 0.6009105597104244,
+      "separation": 0.6009105597104244
+    },
+    {
+      "cue": "разметка markdown на 1000 знаков",
+      "roc_auc": 0.5369636145827793,
+      "separation": 0.5369636145827793
+    },
+    {
+      "cue": "доля ё среди е и ё",
+      "roc_auc": 0.47250964080875296,
+      "separation": 0.527490359191247
+    },
+    {
+      "cue": "длинных тире на 1000 знаков",
+      "roc_auc": 0.5097069625804609,
+      "separation": 0.5097069625804609
+    },
+    {
+      "cue": "кавычек-ёлочек на 1000 знаков",
+      "roc_auc": 0.4751019278134712,
+      "separation": 0.5248980721865288
+    }
+  ],
+  "curve": [
+    {
+      "step": 3718,
+      "epoch": 0.5,
+      "train_loss": 0.26865522524180624,
+      "roc_auc": 0.9848840291598256,
+      "accuracy": 0.927694132309486,
+      "logloss": 0.200552299618721,
+      "seconds": 670.705602244
+    },
+    {
+      "step": 7436,
+      "epoch": 1.0,
+      "train_loss": 0.16298439367731904,
+      "roc_auc": 0.9876664725232346,
+      "accuracy": 0.9392526182483366,
+      "logloss": 0.17743010818958282,
+      "seconds": 1332.2760521709997
+    },
+    {
+      "step": 11154,
+      "epoch": 1.5,
+      "train_loss": 0.10299366036246642,
+      "roc_auc": 0.9903078878516265,
+      "accuracy": 0.9524795465053169,
+      "logloss": 0.150174081325531,
+      "seconds": 1997.345211798
+    },
+    {
+      "step": 14872,
+      "epoch": 2.0,
+      "train_loss": 0.09575741373868223,
+      "roc_auc": 0.9906792692120621,
+      "accuracy": 0.9463083200997046,
+      "logloss": 0.16096779704093933,
+      "seconds": 2664.273883164
+    },
+    {
+      "step": 18590,
+      "epoch": 2.5,
+      "train_loss": 0.05507812868641422,
+      "roc_auc": 0.9914020736822549,
+      "accuracy": 0.9465294389611434,
+      "logloss": 0.21480488777160645,
+      "seconds": 3328.919590312
+    },
+    {
+      "step": 22308,
+      "epoch": 3.0,
+      "train_loss": 0.05277395541336329,
+      "roc_auc": 0.9915616827573975,
+      "accuracy": 0.947574728124309,
+      "logloss": 0.2194741666316986,
+      "seconds": 3993.3939392859997
+    }
+  ],
+  "pilot": [
+    {
+      "base": "sergeyzh/rubert-mini-frida",
+      "license": "mit",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9644085714625918,
+      "valid_accuracy": 0.8909,
+      "parameters": 32263130,
+      "train_seconds": 117.06125069200016,
+      "texts_per_second": 170.85072884298833,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 130.002897,
+      "onnx_int8_mb": 33.248729,
+      "int8_ms_128_1": 11.70737500069663,
+      "int8_ms_512_1": 94.8270414955914,
+      "int8_ms_512_all": 57.22629200317897,
+      "fp32_ms_512_1": 134.1364169929875
+    },
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "license": "mit",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9573450876276092,
+      "valid_accuracy": 0.8899,
+      "parameters": 29194394,
+      "train_seconds": 50.60039805999986,
+      "texts_per_second": 395.2538076140197,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.045436992077157,
+      "int8_ms_512_1": 41.32535400276538,
+      "int8_ms_512_all": 24.460646003717557,
+      "fp32_ms_512_1": 58.02718750783242
+    },
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "license": "mit",
+      "normalize": false,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9602820431535393,
+      "valid_accuracy": 0.8978,
+      "parameters": 29194394,
+      "train_seconds": 52.682830561999936,
+      "texts_per_second": 379.6303233263624,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.121541500557214,
+      "int8_ms_512_1": 40.30712498934008,
+      "int8_ms_512_all": 22.786729008657858,
+      "fp32_ms_512_1": 58.060499490238726
+    },
+    {
+      "base": "deepvk/RuModernBERT-small",
+      "license": "apache-2.0",
+      "normalize": true,
+      "train": 20000,
+      "valid": 10000,
+      "epochs": 1,
+      "lr": 0.0001,
+      "batch": 32,
+      "seed": 1,
+      "valid_roc_auc": 0.9726365276697182,
+      "valid_accuracy": 0.914,
+      "parameters": 34540034,
+      "train_seconds": 114.376656035,
+      "texts_per_second": 174.86085616876113,
+      "gpu": "Tesla T4",
+      "onnx_fp32_mb": 139.591026,
+      "onnx_int8_mb": 36.10556,
+      "int8_ms_128_1": 25.84462500817608,
+      "int8_ms_512_1": 161.62293701199815,
+      "int8_ms_512_all": 82.93362500262447,
+      "fp32_ms_512_1": 274.56679150054697
+    }
+  ],
+  "inference": {
+    "version": 1,
+    "format": "onnx",
+    "file": "model.onnx",
+    "weights": "fp32",
+    "tokenizer": "tokenizer.json",
+    "inputs": [
+      "input_ids",
+      "attention_mask"
+    ],
+    "output": "logits",
+    "labels": [
+      "human",
+      "ai"
+    ],
+    "threshold": 0.5,
+    "max_length": 512,
+    "max_chars": 98304,
+    "cls_id": 2,
+    "sep_id": 3,
+    "pad_id": 0,
+    "long_texts": "head",
+    "max_windows": 1
+  },
+  "lightgbm": {
+    "repo": "toiletsandpaper/russian-ai-text-detector-lightgbm",
+    "size_mb": 9.983997344970703,
+    "created": "2026-09-25",
+    "git_commit": "8b641ee",
+    "test": {
+      "accuracy": 0.8678433388549343,
+      "classes": {
+        "human": {
+          "precision": 0.8399079552925707,
+          "recall": 0.835084278843909,
+          "f1": 0.8374891714078341,
+          "support": 21417
+        },
+        "ai": {
+          "precision": 0.8868927530662568,
+          "recall": 0.8903999485596708,
+          "f1": 0.8886428903755755,
+          "support": 31104
+        }
+      },
+      "macro": {
+        "precision": 0.8634003541794137,
+        "recall": 0.8627421137017899,
+        "f1": 0.8630660308917049
+      },
+      "roc_auc": 0.9431314604845465,
+      "roc_auc_created": 0.9464456151410878
+    },
+    "valid": {
+      "accuracy": 0.8673688865660241,
+      "roc_auc": 0.9422475252405437
+    },
+    "genres": [
+      {
+        "genre": "article",
+        "human": 5109,
+        "ai": 5343,
+        "accuracy": 0.8928434749330272,
+        "roc_auc": 0.963223549565385,
+        "detector_roc_auc": 0.7048657624262717
+      },
+      {
+        "genre": "factual",
+        "human": 1383,
+        "ai": 2209,
+        "accuracy": 0.8101336302895323,
+        "roc_auc": 0.895709624107256,
+        "detector_roc_auc": 0.663444621310245
+      },
+      {
+        "genre": "news",
+        "human": 3326,
+        "ai": 3488,
+        "accuracy": 0.7970355151159377,
+        "roc_auc": 0.8897634428770819,
+        "detector_roc_auc": 0.5514370290096929
+      },
+      {
+        "genre": "poetry",
+        "human": 3561,
+        "ai": 3383,
+        "accuracy": 0.8545506912442397,
+        "roc_auc": 0.9321704745874507,
+        "detector_roc_auc": 0.48444433210537885
+      },
+      {
+        "genre": "question",
+        "human": 1932,
+        "ai": 5894,
+        "accuracy": 0.8980322003577818,
+        "roc_auc": 0.9514352420716299,
+        "detector_roc_auc": 0.7294698138472573
+      },
+      {
+        "genre": "review",
+        "human": 2678,
+        "ai": 4019,
+        "accuracy": 0.8935344183962969,
+        "roc_auc": 0.960089453735533,
+        "detector_roc_auc": 0.6315843191442589
+      },
+      {
+        "genre": "short_form",
+        "human": 450,
+        "ai": 3000,
+        "accuracy": 0.8397101449275363,
+        "roc_auc": 0.9420074074074074,
+        "detector_roc_auc": 0.5529848148148149
+      },
+      {
+        "genre": "story",
+        "human": 2978,
+        "ai": 3768,
+        "accuracy": 0.898903053661429,
+        "roc_auc": 0.9665372498107139,
+        "detector_roc_auc": 0.5657744104323426
+      }
+    ],
+    "lengths": [
+      {
+        "bucket": "0–49",
+        "n": 14742,
+        "accuracy": 0.8187491520824854,
+        "roc_auc": 0.9016853588982146
+      },
+      {
+        "bucket": "50–149",
+        "n": 17766,
+        "accuracy": 0.8492626364966791,
+        "roc_auc": 0.9244260718603585
+      },
+      {
+        "bucket": "150–399",
+        "n": 16327,
+        "accuracy": 0.9134562381331537,
+        "roc_auc": 0.9677337692307433
+      },
+      {
+        "bucket": "400 и больше",
+        "n": 3686,
+        "accuracy": 0.951709169831796,
+        "roc_auc": 0.9703187123352753
+      }
+    ],
+    "prompt_types": [
+      {
+        "prompt_type": "create",
+        "n": 14064,
+        "recall": 0.8991751990898749
+      },
+      {
+        "prompt_type": "delete",
+        "n": 5966,
+        "recall": 0.8122695273214884
+      },
+      {
+        "prompt_type": "expand",
+        "n": 4850,
+        "recall": 0.9447422680412371
+      },
+      {
+        "prompt_type": "update",
+        "n": 6224,
+        "recall": 0.9031169665809768
+      }
+    ],
+    "generators": [
+      {
+        "model": "gpt-3.5",
+        "n": 4772,
+        "recall": 0.9291701592623638
+      },
+      {
+        "model": "gpt-4o",
+        "n": 3884,
+        "recall": 0.9075695159629248
+      },
+      {
+        "model": "databricks/dbrx-instruct",
+        "n": 1513,
+        "recall": 0.8592200925313945
+      },
+      {
+        "model": "google/gemma-2-27b-it",
+        "n": 1498,
+        "recall": 0.8878504672897196
+      },
+      {
+        "model": "01-ai/Yi-1.5-34B-Chat",
+        "n": 1472,
+        "recall": 0.8980978260869565
+      },
+      {
+        "model": "yandex/YandexGPT-5-Lite-8B-instruct",
+        "n": 1469,
+        "recall": 0.8529611980939414
+      },
+      {
+        "model": "CohereForAI/c4ai-command-r-08-2024",
+        "n": 1461,
+        "recall": 0.9507186858316222
+      },
+      {
+        "model": "unsloth/Llama-3.3-70B-Instruct",
+        "n": 1452,
+        "recall": 0.9146005509641874
+      },
+      {
+        "model": "Qwen/Qwen2.5-72B-Instruct",
+        "n": 1449,
+        "recall": 0.8868184955141477
+      },
+      {
+        "model": "mistralai/Ministral-8B-Instruct-2410",
+        "n": 1396,
+        "recall": 0.8287965616045845
+      },
+      {
+        "model": "Qwen/QwQ-32B",
+        "n": 1386,
+        "recall": 0.8845598845598845
+      },
+      {
+        "model": "GigaChat-Max",
+        "n": 1266,
+        "recall": 0.9312796208530806
+      },
+      {
+        "model": "gigachat",
+        "n": 1181,
+        "recall": 0.8306519898391194
+      },
+      {
+        "model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
+        "n": 942,
+        "recall": 0.8694267515923567
+      },
+      {
+        "model": "WizardLM-2-7B",
+        "n": 891,
+        "recall": 0.9259259259259259
+      }
+    ]
+  },
+  "finalists": [
+    {
+      "base": "cointegrated/rubert-tiny2",
+      "valid": 49747,
+      "valid_roc_auc": 0.9877522765081134,
+      "valid_accuracy": 0.9464289303877621,
+      "onnx_fp32_mb": 117.238137,
+      "onnx_int8_mb": 29.670516,
+      "int8_ms_128_1": 5.081479510408826,
+      "int8_ms_512_1": 39.83172899461351,
+      "fp32_ms_512_1": 57.70470850984566,
+      "weights": "int8",
+      "shipped_mb": 29.670516,
+      "shipped_ms_512_1": 39.83172899461351,
+      "x86_int8_ms_512_1": 101.09400649980671,
+      "x86_shipped_ms_512_1": 101.09400649980671,
+      "valid_roc_auc_int8": 0.9877395919384575,
+      "valid_accuracy_int8": 0.9458258789474743,
+      "int8_label_changes": 0.0034172914949645206
+    },
+    {
+      "base": "sergeyzh/rubert-mini-frida",
+      "valid": 49747,
+      "valid_roc_auc": 0.9915616827573975,
+      "valid_accuracy": 0.947574728124309,
+      "onnx_fp32_mb": 130.002897,
+      "onnx_int8_mb": 33.248729,
+      "int8_ms_128_1": 11.8545625009574,
+      "int8_ms_512_1": 94.74637449602596,
+      "fp32_ms_512_1": 137.22306248382665,
+      "weights": "fp32",
+      "shipped_mb": 130.002897,
+      "shipped_ms_512_1": 137.22306248382665,
+      "x86_int8_ms_512_1": 151.32305099996302,
+      "x86_shipped_ms_512_1": 216.16239950026284,
+      "valid_roc_auc_int8": 0.9913228886801297,
+      "valid_accuracy_int8": 0.9457454720887691,
+      "int8_label_changes": 0.006010412688202304
+    },
+    {
+      "base": "deepvk/RuModernBERT-small",
+      "valid": 49747,
+      "valid_roc_auc": 0.9934829835715274,
+      "valid_accuracy": 0.9629927432810018,
+      "onnx_fp32_mb": 139.591026,
+      "onnx_int8_mb": 36.10556,
+      "int8_ms_128_1": 25.43858349963557,
+      "int8_ms_512_1": 161.54695849400014,
+      "fp32_ms_512_1": 272.80241700646,
+      "weights": "fp32",
+      "shipped_mb": 139.591026,
+      "shipped_ms_512_1": 272.80241700646,
+      "x86_int8_ms_512_1": 318.20318950030924,
+      "x86_shipped_ms_512_1": 367.9343545009033,
+      "valid_roc_auc_int8": 0.9926439207632249,
+      "valid_accuracy_int8": 0.9589522986310732,
+      "int8_label_changes": 0.01099563792791525
+    }
+  ],
+  "related": [
+    {
+      "name": "transformer",
+      "repo": "toiletsandpaper/russian-ai-text-detector-bert",
+      "base": "cointegrated/rubert-tiny2",
+      "weights": "int8",
+      "size_mb": 29.670516,
+      "ms_512_1": 39.83172899461351,
+      "x86_ms_512_1": 101.09400649980671,
+      "test": {
+        "accuracy": 0.9449363111898098,
+        "roc_auc": 0.9868624557303812,
+        "roc_auc_created": 0.9889093687098427,
+        "macro": {
+          "precision": 0.9436053921630998,
+          "recall": 0.9422482755528521,
+          "f1": 0.9429107547603406
+        },
+        "classes": {
+          "human": {
+            "precision": 0.9366837961435105,
+            "recall": 0.9276742774431527,
+            "f1": 0.9321572675236933,
+            "support": 21417
+          },
+          "ai": {
+            "precision": 0.9505269881826892,
+            "recall": 0.9568222736625515,
+            "f1": 0.9536642419969878,
+            "support": 31104
+          }
+        }
+      }
+    },
+    {
+      "name": "modernbert",
+      "repo": "toiletsandpaper/russian-ai-text-detector-modernbert",
+      "base": "deepvk/RuModernBERT-small",
+      "weights": "fp32",
+      "size_mb": 139.725104,
+      "ms_512_1": 207.21797899750527,
+      "x86_ms_512_1": null,
+      "test": {
+        "accuracy": 0.9634812741570039,
+        "roc_auc": 0.9929633209280407,
+        "roc_auc_created": 0.9940339569488116,
+        "macro": {
+          "precision": 0.960911403849539,
+          "recall": 0.9638965956611426,
+          "f1": 0.9623203371228867
+        },
+        "classes": {
+          "human": {
+            "precision": 0.9454877770162211,
+            "recall": 0.9661483867955363,
+            "f1": 0.9557064338829615,
+            "support": 21417
+          },
+          "ai": {
+            "precision": 0.9763350306828568,
+            "recall": 0.9616448045267489,
+            "f1": 0.9689342403628118,
+            "support": 31104
+          }
+        }
+      }
+    }
+  ],
+  "report_args": {
+    "run": "rubert-mini-frida",
+    "finalist": [
+      "rubert-tiny2",
+      "rubert-mini-frida",
+      "rumodernbert-small"
+    ],
+    "related": [
+      "rubert-tiny2",
+      "rumodernbert-small-8k"
+    ]
+  }
+}

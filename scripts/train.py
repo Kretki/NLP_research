@@ -1,4 +1,4 @@
-"""Train mmBERT on disjoint rewrites. Select on validation, then calibrate on independent hosts."""
+"""Обучение mmBERT на переписываниях."""
 
 import csv
 import gc
@@ -14,209 +14,330 @@ from safetensors.torch import save_file
 from torch.nn import functional as F
 
 from detector.data import read, sha
-from detector.inference import MODEL_CONFIG, adjust
+from detector.inference import adjust, config_path
 from detector.metrics import evaluate
-from detector.torch_model import OUT, ROOT, Encoder, digest, infer
+from detector.torch_model import Encoder, digest, infer, project_root, results_dir
 from scripts.calibration import calibrate, cutoff
-from scripts.corpus import CFG, D
+from scripts.corpus import dataset_dir, training_config
 from scripts.train_gpu import dataset
 
-LOG = Path("experiments/detector")
-OLD = json.loads(
-    ((OUT / "selected.json") if (OUT / "selected.json").exists() else MODEL_CONFIG).read_text()
+training_log = Path("experiments/detector")
+prior_config = json.loads(
+    (
+        (results_dir / "selected.json") if (results_dir / "selected.json").exists() else config_path
+    ).read_text()
 )
 
 
 def data():
-    train, checks = dataset(True)
-    rows = list(read(D / "train.jsonl"))
-    assert not any(x["split"].startswith("test") for x in rows)
-    train += [x for x in rows if x["split"] == "train"]
-    for lang in ("en", "ru"):
-        checks[lang + "_dev"] = [x for x in rows if x["split"] == "dev" and x["lang"] == lang]
-    cal = [x for x in rows if x["split"] in ("cal", "cal_human")]
-    used = set()
-    for part in [train, sum(checks.values(), []), cal]:
-        groups = {x["source_document_id"] for x in part}
-        assert not used & groups
-        used.update(groups)
-    return train, checks, cal
+    training_rows, validation_checks = dataset(True)
+    document_rows = list(read(dataset_dir / "train.jsonl"))
+    assert not any(sample_record["split"].startswith("test") for sample_record in document_rows)
+    training_rows += [
+        sample_record for sample_record in document_rows if sample_record["split"] == "train"
+    ]
+    for language_code in ("en", "ru"):
+        validation_checks[language_code + "_dev"] = [
+            sample_record
+            for sample_record in document_rows
+            if sample_record["split"] == "dev" and sample_record["lang"] == language_code
+        ]
+    calibration_rows = [
+        sample_record
+        for sample_record in document_rows
+        if sample_record["split"] in ("cal", "cal_human")
+    ]
+    used_ids = set()
+    for data_partition in [training_rows, sum(validation_checks.values(), []), calibration_rows]:
+        document_groups = {sample_record["source_document_id"] for sample_record in data_partition}
+        assert not used_ids & document_groups
+        used_ids.update(document_groups)
+    return training_rows, validation_checks, calibration_rows
 
 
-def fit_epoch(model, tokens, y, pairs, opt, schedule, rng, rank):
-    model.train()
-    order = list(range(len(pairs)))
-    rng.shuffle(order)
-    total = torch.zeros((), device="cuda")
-    for start in range(0, len(order), CFG["batch"] // 2):
-        opt.zero_grad(set_to_none=True)
-        chunk = order[start : start + CFG["batch"] // 2]
-        for j in range(0, len(chunk), 8):
-            idx = [k for i in chunk[j : j + 8] for k in pairs[i]]
+def fit_epoch(
+    prediction_model,
+    token_ids,
+    true_labels,
+    document_pairs,
+    optimizer,
+    schedule,
+    random_generator,
+    token_rank,
+):
+    prediction_model.train()
+    sort_order = list(range(len(document_pairs)))
+    random_generator.shuffle(sort_order)
+    total_count = torch.zeros((), device="cuda")
+    for start_offset in range(0, len(sort_order), training_config["batch"] // 2):
+        optimizer.zero_grad(set_to_none=True)
+        text_chunk = sort_order[start_offset : start_offset + training_config["batch"] // 2]
+        for batch_offset in range(0, len(text_chunk), 8):
+            row_indices = [
+                document_index
+                for row_index in text_chunk[batch_offset : batch_offset + 8]
+                for document_index in document_pairs[row_index]
+            ]
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                z = model([tokens[k] for k in idx])
-                loss = F.binary_cross_entropy_with_logits(z, y[idx])
-                if rank:
-                    loss += CFG["rank_weight"] * F.softplus(z[::2] - z[1::2]).mean()
-            total += loss.detach() * (len(idx) // 2)
-            (loss * (len(idx) / (2 * len(chunk)))).backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
-        opt.step()
+                batch_logits = prediction_model(
+                    [token_ids[document_index] for document_index in row_indices]
+                )
+                training_loss = F.binary_cross_entropy_with_logits(
+                    batch_logits, true_labels[row_indices]
+                )
+                if token_rank:
+                    training_loss += (
+                        training_config["rank_weight"]
+                        * F.softplus(batch_logits[::2] - batch_logits[1::2]).mean()
+                    )
+            total_count += training_loss.detach() * (len(row_indices) // 2)
+            (training_loss * (len(row_indices) / (2 * len(text_chunk)))).backward()
+        torch.nn.utils.clip_grad_norm_(prediction_model.parameters(), 1.0, error_if_nonfinite=True)
+        optimizer.step()
         schedule.step()
-    return total.item() / len(order)
+    return total_count.item() / len(sort_order)
 
 
-def assess(checks, scores, th=0.0, low=0.0):
-    start = 0
-    stats = {}
-    for key, rs in checks.items():
-        stats[key] = evaluate(rs, scores[start : start + len(rs)], th, low)
-        start += len(rs)
-    assert start == len(scores)
-    return stats, sum(stats[k]["ap"] * w for k, w in CFG["weights"].items())
+def assess(validation_checks, prediction_scores, decision_threshold=0.0, low_threshold=0.0):
+    start_offset = 0
+    statistics = {}
+    for lookup_key, sample_rows in validation_checks.items():
+        statistics[lookup_key] = evaluate(
+            sample_rows,
+            prediction_scores[start_offset : start_offset + len(sample_rows)],
+            decision_threshold,
+            low_threshold,
+        )
+        start_offset += len(sample_rows)
+    assert start_offset == len(prediction_scores)
+    return statistics, sum(
+        statistics[field_name]["ap"] * metric_weight
+        for field_name, metric_weight in training_config["weights"].items()
+    )
 
 
-def trial(tag, train, checks, cal):
+def trial(category_tag, training_rows, validation_checks, calibration_rows):
     torch.cuda.reset_peak_memory_stats()
-    start = time.monotonic()
-    torch.manual_seed(CFG["seed"])
-    rng = random.Random(CFG["seed"])
-    reference = tag == "reference"
-    recipe = dict(OLD["recipe"], windows=3 if tag == "rank3" else 2)
-    name = OLD["name"] if reference else ("detector" if tag == "rank3" else "paired-" + tag)
-    path = OUT / (name + ".safetensors")
-    model = Encoder(recipe, restoring=reference)
+    start_time = time.monotonic()
+    torch.manual_seed(training_config["seed"])
+    random_generator = random.Random(training_config["seed"])
+    reference = category_tag == "reference"
+    model_recipe = dict(prior_config["recipe"], windows=3 if category_tag == "rank3" else 2)
+    model_name = (
+        prior_config["name"]
+        if reference
+        else ("detector" if category_tag == "rank3" else "paired-" + category_tag)
+    )
+    file_path = results_dir / (model_name + ".safetensors")
+    prediction_model = Encoder(model_recipe, restoring=reference)
     if reference:
-        model.restore(path)
-    model.cuda()
-    load = time.monotonic() - start
-    dev = sum(checks.values(), [])
-    tic = time.monotonic()
-    tokens, dt, ct = [model.tokenize([r["text"] for r in part]) for part in (train, dev, cal)]
-    tok = time.monotonic() - tic
-    by_id = {r["id"]: i for i, r in enumerate(train) if not r["label"]}
-    pairs = [(by_id[r["source_document_id"]], i) for i, r in enumerate(train) if r["label"]]
-    y = torch.tensor([r["label"] for r in train], device="cuda", dtype=torch.float32)
-    assert len(set(k for p in pairs for k in p)) == len(train)
-    opt = torch.optim.AdamW(
+        prediction_model.restore(file_path)
+    prediction_model.cuda()
+    load_seconds = time.monotonic() - start_time
+    validation_rows = sum(validation_checks.values(), [])
+    batch_start_time = time.monotonic()
+    token_ids, validation_tokens, calibration_tokens = [
+        prediction_model.tokenize([document_record["text"] for document_record in data_partition])
+        for data_partition in (training_rows, validation_rows, calibration_rows)
+    ]
+    tokenization_start = time.monotonic() - batch_start_time
+    records_by_id = {
+        document_record["id"]: row_index
+        for row_index, document_record in enumerate(training_rows)
+        if not document_record["label"]
+    }
+    document_pairs = [
+        (records_by_id[document_record["source_document_id"]], row_index)
+        for row_index, document_record in enumerate(training_rows)
+        if document_record["label"]
+    ]
+    true_labels = torch.tensor(
+        [document_record["label"] for document_record in training_rows],
+        device="cuda",
+        dtype=torch.float32,
+    )
+    assert len(
+        set(document_index for document_pair in document_pairs for document_index in document_pair)
+    ) == len(training_rows)
+    optimizer = torch.optim.AdamW(
         [
-            dict(params=model.body.parameters(), lr=CFG["learning_rate"]),
-            dict(params=model.head.parameters(), lr=CFG["head_lr"]),
+            dict(params=prediction_model.body.parameters(), lr=training_config["learning_rate"]),
+            dict(params=prediction_model.head.parameters(), lr=training_config["head_lr"]),
         ],
         weight_decay=0.01,
         fused=True,
     )
-    steps = CFG["epochs"] * ((2 * len(pairs) + CFG["batch"] - 1) // CFG["batch"])
-    schedule = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: min(1, (s + 1) / max(1, int(0.1 * steps))) * max(0.1, 1 - s / steps)
+    training_steps = training_config["epochs"] * (
+        (2 * len(document_pairs) + training_config["batch"] - 1) // training_config["batch"]
     )
-    history = []
-    best = -1
-    for epoch in [0] if reference else range(1, CFG["epochs"] + 1):
-        tic = time.monotonic()
-        loss = (
+    schedule = torch.optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lambda document_text: (
+            min(1, (document_text + 1) / max(1, int(0.1 * training_steps)))
+            * max(0.1, 1 - document_text / training_steps)
+        ),
+    )
+    training_history = []
+    best_result = -1
+    for epoch_index in [0] if reference else range(1, training_config["epochs"] + 1):
+        batch_start_time = time.monotonic()
+        training_loss = (
             None
             if reference
-            else fit_epoch(model, tokens, y, pairs, opt, schedule, rng, tag.startswith("rank"))
-        )
-        fit_s = time.monotonic() - tic
-        tic = time.monotonic()
-        scores = infer(model, dt)
-        stats, obj = assess(checks, scores)
-        aps = {k: round(v["ap"], 6) for k, v in stats.items()}
-        history.append(
-            dict(
-                epoch=epoch,
-                loss=loss,
-                fit_s=fit_s,
-                score_s=time.monotonic() - tic,
-                ap=aps,
-                objective=obj,
+            else fit_epoch(
+                prediction_model,
+                token_ids,
+                true_labels,
+                document_pairs,
+                optimizer,
+                schedule,
+                random_generator,
+                category_tag.startswith("rank"),
             )
         )
-        print(tag, epoch, round(obj, 5), aps, round(fit_s, 2), flush=True)
-        if obj > best:
+        fit_seconds = time.monotonic() - batch_start_time
+        batch_start_time = time.monotonic()
+        prediction_scores = infer(prediction_model, validation_tokens)
+        statistics, parsed_object = assess(validation_checks, prediction_scores)
+        precision_values = {
+            field_name: round(field_value["ap"], 6) for field_name, field_value in statistics.items()
+        }
+        training_history.append(
+            dict(
+                epoch=epoch_index,
+                loss=training_loss,
+                fit_s=fit_seconds,
+                score_s=time.monotonic() - batch_start_time,
+                ap=precision_values,
+                objective=parsed_object,
+            )
+        )
+        print(
+            category_tag,
+            epoch_index,
+            round(parsed_object, 5),
+            precision_values,
+            round(fit_seconds, 2),
+            flush=True,
+        )
+        if parsed_object > best_result:
             if not reference:
-                save_file(model.learned(), path)
-            best_epoch, best, dev_raw = epoch, obj, scores
+                save_file(prediction_model.learned(), file_path)
+            best_epoch, best_result, development_scores = epoch_index, parsed_object, prediction_scores
     if not reference:
-        model.restore(path)
-    raw = infer(model, ct)
-    specs, low, cal_metrics = calibrate(cal, raw)
-    global_cut = cutoff([r["label"] for r in cal], raw, CFG["max_calibration_fpr"])
-    validation, _ = assess(checks, adjust([r["text"] for r in dev], dev_raw, specs), 1.0, low)
-    files = {k: v for k, v in OLD["files"].items() if not k.endswith("safetensors")}
-    files[str(path.relative_to(ROOT))] = digest(path)
-    cfg = dict(
+        prediction_model.restore(file_path)
+    raw_scores = infer(prediction_model, calibration_tokens)
+    model_specs, low_threshold, cal_metrics = calibrate(calibration_rows, raw_scores)
+    global_cut = cutoff(
+        [document_record["label"] for document_record in calibration_rows],
+        raw_scores,
+        training_config["max_calibration_fpr"],
+    )
+    validation, unused_item = assess(
+        validation_checks,
+        adjust(
+            [document_record["text"] for document_record in validation_rows],
+            development_scores,
+            model_specs,
+        ),
+        1.0,
+        low_threshold,
+    )
+    file_names = {
+        field_name: field_value
+        for field_name, field_value in prior_config["files"].items()
+        if not field_name.endswith("safetensors")
+    }
+    file_names[str(file_path.relative_to(project_root))] = digest(file_path)
+    model_config = dict(
         format=2,
-        name=name,
-        recipe=recipe,
-        revision=OLD["revision"],
-        files=files,
+        name=model_name,
+        recipe=model_recipe,
+        revision=prior_config["revision"],
+        files=file_names,
         threshold=1.0,
-        low_threshold=low,
-        calibration=specs,
+        low_threshold=low_threshold,
+        calibration=model_specs,
         global_cut=global_cut,
-        objective=best,
+        objective=best_result,
         epoch=best_epoch,
-        trial=tag,
-        selection=CFG["weights"],
-        data_hash=sha(json.dumps([(r["id"], r["label"], sha(r["text"])) for r in train + dev + cal])),
+        trial=category_tag,
+        selection=training_config["weights"],
+        data_hash=sha(
+            json.dumps(
+                [
+                    (document_record["id"], document_record["label"], sha(document_record["text"]))
+                    for document_record in training_rows + validation_rows + calibration_rows
+                ]
+            )
+        ),
         settings_hash=digest("configs/training.json"),
     )
-    report = dict(
-        cfg=cfg,
-        n_train=len(train) if not reference else 1012,
-        training_pairs_per_epoch=0 if reference else len(pairs),
+    report_data = dict(
+        cfg=model_config,
+        n_train=len(training_rows) if not reference else 1012,
+        training_pairs_per_epoch=0 if reference else len(document_pairs),
         validation=validation,
         cal_metrics=cal_metrics,
-        history=history,
-        settings=CFG,
-        load_s=load,
-        tokenize_s=tok,
-        seconds=time.monotonic() - start,
+        history=training_history,
+        settings=training_config,
+        load_s=load_seconds,
+        tokenize_s=tokenization_start,
+        seconds=time.monotonic() - start_time,
         vram_mib=torch.cuda.max_memory_allocated() / 2**20,
         rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
         device=torch.cuda.get_device_name(),
         torch=torch.__version__,
     )
     if reference:
-        report["legacy"] = assess(checks, dev_raw, OLD["threshold"], OLD["low_threshold"])[0]
-    (LOG / (tag + ".json")).write_text(json.dumps(report, indent=2))
-    np.savez(LOG / (tag + ".npz"), validation=dev_raw, calibration=raw)
-    return report
+        report_data["legacy"] = assess(
+            validation_checks,
+            development_scores,
+            prior_config["threshold"],
+            prior_config["low_threshold"],
+        )[0]
+    (training_log / (category_tag + ".json")).write_text(json.dumps(report_data, indent=2))
+    np.savez(
+        training_log / (category_tag + ".npz"), validation=development_scores, calibration=raw_scores
+    )
+    return report_data
 
 
 def main():
-    LOG.mkdir(exist_ok=True, parents=True)
+    training_log.mkdir(exist_ok=True, parents=True)
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
-        raise RuntimeError("CUDA BF16 required")
-    train, checks, cal = data()
-    records = []
-    for tag in ["reference", "bce", "rank", "rank3"]:
-        r = trial(tag, train, checks, cal)
-        records.append(r)
+        raise RuntimeError("Требуется CUDA с поддержкой BF16.")
+    training_rows, validation_checks, calibration_rows = data()
+    source_records = []
+    for category_tag in ["reference", "bce", "rank", "rank3"]:
+        document_record = trial(category_tag, training_rows, validation_checks, calibration_rows)
+        source_records.append(document_record)
         gc.collect()
         torch.cuda.empty_cache()
-    winner = max(records, key=lambda r: r["cfg"]["objective"])["cfg"]
-    with (LOG / "validation.csv").open("w") as f:
-        writer = csv.writer(f)
-        writer.writerow(["trial", "epoch", "objective", *checks, "seconds", "peak_mib"])
-        for r in records:
-            c = r["cfg"]
-            writer.writerow(
+    best_candidate = max(
+        source_records, key=lambda document_record: document_record["cfg"]["objective"]
+    )["cfg"]
+    with (training_log / "validation.csv").open("w") as output_stream:
+        csv_writer = csv.writer(output_stream)
+        csv_writer.writerow(["trial", "epoch", "objective", *validation_checks, "seconds", "peak_mib"])
+        for document_record in source_records:
+            trial_config = document_record["cfg"]
+            csv_writer.writerow(
                 [
-                    c["trial"],
-                    c["epoch"],
-                    c["objective"],
-                    *[r["history"][c["epoch"] - 1]["ap"][k] for k in checks],
-                    r["seconds"],
-                    r["vram_mib"],
+                    trial_config["trial"],
+                    trial_config["epoch"],
+                    trial_config["objective"],
+                    *[
+                        document_record["history"][trial_config["epoch"] - 1]["ap"][field_name]
+                        for field_name in validation_checks
+                    ],
+                    document_record["seconds"],
+                    document_record["vram_mib"],
                 ]
             )
-    MODEL_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    MODEL_CONFIG.write_text(json.dumps(winner, indent=2))
-    print("frozen", winner["trial"], digest(MODEL_CONFIG), flush=True)
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(json.dumps(best_candidate, indent=2))
+    print("frozen", best_candidate["trial"], digest(config_path), flush=True)
 
 
 if __name__ == "__main__":

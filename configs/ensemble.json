@@ -1,0 +1,17 @@
+{
+  "spec": [
+    "style",
+    "char",
+    "word",
+    "frida",
+    "voi",
+    "ruai",
+    "E5strong"
+  ],
+  "model": "lean_E5strong",
+  "mix": 1.0,
+  "meta": "cat",
+  "seed": 47291,
+  "calibration": "separate, strict-max-source",
+  "selection": "3a56efeebaba167b6117c125ec5610683a8ee00b030a5cc6931da5089c60a668"
+}

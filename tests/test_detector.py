@@ -17,53 +17,65 @@ from predict import predict
 
 
 class DetectorTest(unittest.TestCase):
-    def test_windows(self):
-        for size in (0, 1, 160, 1199, 2300, 650000):
-            s = "a" * size
-            fragments = windows(s)
-            self.assertLessEqual(len(fragments), 3)
-            self.assertLessEqual(max(map(len, fragments)), 1100)
-            self.assertEqual(sum(map(len, fragments)), min(len(s), 3300))
-            self.assertLessEqual(sum(map(len, fixed_windows(s))), min(len(s), 720))
+    def test_windows(test_case):
+        for input_size in (0, 1, 160, 1199, 2300, 650000):
+            document_text = "a" * input_size
+            fragments = windows(document_text)
+            test_case.assertLessEqual(len(fragments), 3)
+            test_case.assertLessEqual(max(map(len, fragments)), 1100)
+            test_case.assertEqual(sum(map(len, fragments)), min(len(document_text), 3300))
+            test_case.assertLessEqual(
+                sum(map(len, fixed_windows(document_text))), min(len(document_text), 720)
+            )
 
-    def test_roc_ties(self):
-        y = np.array([0, 0, 1, 1])
-        s = np.array([1.0, 2.0, 2.0, 3.0])
-        th, lo = thresholds(y, s)
-        a = metrics(y, s, th, lo)
-        self.assertAlmostEqual(a["tpr1"], 0.5)
-        self.assertIsNone(a["tpr01"])
-        self.assertEqual(a["fixed_fpr"], 0)
-        self.assertEqual(a["fixed_tpr"], 0.5)
-        self.assertNotIn("ap", metrics([1], [1.0], 0, 1))
+    def test_roc_ties(test_case):
+        true_labels = np.array([0, 0, 1, 1])
+        test_scores = np.array([1.0, 2.0, 2.0, 3.0])
+        decision_threshold, lower_bound = thresholds(true_labels, test_scores)
+        test_metrics = metrics(true_labels, test_scores, decision_threshold, lower_bound)
+        test_case.assertAlmostEqual(test_metrics["tpr1"], 0.5)
+        test_case.assertIsNone(test_metrics["tpr01"])
+        test_case.assertEqual(test_metrics["fixed_fpr"], 0)
+        test_case.assertEqual(test_metrics["fixed_tpr"], 0.5)
+        test_case.assertNotIn("ap", metrics([1], [1.0], 0, 1))
 
-    @unittest.skipUnless(Path("models/selected.json").is_file(), "local classical model")
-    def test_offline(self):
+    @unittest.skipUnless(Path("models/selected.json").is_file(), "Нужна локальная классическая модель")
+    def test_offline(test_case):
         with (
             patch.object(socket, "getaddrinfo", side_effect=AssertionError),
             patch.object(socket.socket, "connect", side_effect=AssertionError),
         ):
-            d = Detector()
-            scores = d.predict(["", "a", "\n", "🍏", "\0🌍", "z" * 650000, "ещё один отзыв", "漢字"])
-            self.assertTrue(np.isfinite(scores).all())
+            detector_model = Detector()
+            prediction_scores = detector_model.predict(
+                ["", "a", "\n", "🍏", "\0🌍", "z" * 650000, "ещё один отзыв", "漢字"]
+            )
+            test_case.assertTrue(np.isfinite(prediction_scores).all())
             np.testing.assert_array_equal(
-                scores, d.predict(["", "a", "\n", "🍏", "\0🌍", "z" * 650000, "ещё один отзыв", "漢字"])
+                prediction_scores,
+                detector_model.predict(
+                    ["", "a", "\n", "🍏", "\0🌍", "z" * 650000, "ещё один отзыв", "漢字"]
+                ),
             )
 
-    @unittest.skipUnless(Path("models/gpu/detector.safetensors").exists(), "requires model files")
-    def test_cli_batch_identity(self):
-        with tempfile.TemporaryDirectory() as td:
-            a, b = Path(td) / "sample.jsonl", Path(td) / "out.csv"
-            rows = [
+    @unittest.skipUnless(Path("models/gpu/detector.safetensors").exists(), "Нужны файлы модели")
+    def test_cli_batch_identity(test_case):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            input_path, output_path = (
+                Path(temporary_dir) / "sample.jsonl",
+                Path(temporary_dir) / "out.csv",
+            )
+            document_rows = [
                 dict(
-                    id=str(j) + ",🚲",
+                    id=str(column_index) + ",🚲",
                     text="Хороший чай.",
-                    url="https://invalid.example/" + str(j),
-                    label=j % 2,
+                    url="https://invalid.example/" + str(column_index),
+                    label=column_index % 2,
                 )
-                for j in range(35)
+                for column_index in range(35)
             ]
-            a.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            input_path.write_text(
+                "".join(json.dumps(document_record) + "\n" for document_record in document_rows)
+            )
             subprocess.run(
                 [
                     sys.executable,
@@ -71,39 +83,46 @@ class DetectorTest(unittest.TestCase):
                     "--device",
                     "cpu",
                     "--input",
-                    str(a),
+                    str(input_path),
                     "--output",
-                    str(b),
+                    str(output_path),
                 ],
                 check=True,
             )
-            with b.open() as f:
-                out = list(csv.DictReader(f))
-            self.assertEqual([x["id"] for x in out], [x["id"] for x in rows])
-            # Different final batch sizes can change the last bits of CPU matrix products.
-            scores = np.asarray([float(x["score"]) for x in out])
-            self.assertLessEqual(np.ptp(scores), 1e-3)
-            self.assertEqual(len({x["pred"] for x in out}), 1)
-            self.assertTrue(np.array_equal(scores >= 1.0, [int(x["pred"]) for x in out]))
-            self.assertEqual(list(out[0]), ["id", "score", "pred"])
+            with output_path.open() as input_stream:
+                csv_writer = list(csv.DictReader(input_stream))
+            test_case.assertEqual(
+                [output_row["id"] for output_row in csv_writer],
+                [output_row["id"] for output_row in document_rows],
+            )
+            # Состав пакета влияет на округление.
+            prediction_scores = np.asarray([float(output_row["score"]) for output_row in csv_writer])
+            test_case.assertLessEqual(np.ptp(prediction_scores), 1e-3)
+            test_case.assertEqual(len({output_row["pred"] for output_row in csv_writer}), 1)
+            test_case.assertTrue(
+                np.array_equal(
+                    prediction_scores >= 1.0, [int(output_row["pred"]) for output_row in csv_writer]
+                )
+            )
+            test_case.assertEqual(list(csv_writer[0]), ["id", "score", "pred"])
 
-    def test_bad_input_atomic(self):
-        with tempfile.TemporaryDirectory() as td:
-            a, b = Path(td) / "in", Path(td) / "out"
-            b.write_text("untouched")
-            for invalid in [
+    def test_bad_input_atomic(test_case):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            input_path, output_path = Path(temporary_dir) / "in", Path(temporary_dir) / "out"
+            output_path.write_text("untouched")
+            for invalid_count in [
                 "{}",
                 "bad json",
                 json.dumps({"id": "x", "text": None}),
                 ('{"id":"x","text":""}\n' * 2),
             ]:
-                a.write_text(invalid)
-                with self.assertRaises(ValueError):
-                    predict(a, b, object())
-                self.assertEqual(b.read_text(), "untouched")
-            a.write_text("")
-            predict(a, b, object())
-            self.assertEqual(b.read_text(), "id,score,pred\n")
+                input_path.write_text(invalid_count)
+                with test_case.assertRaises(ValueError):
+                    predict(input_path, output_path, object())
+                test_case.assertEqual(output_path.read_text(), "untouched")
+            input_path.write_text("")
+            predict(input_path, output_path, object())
+            test_case.assertEqual(output_path.read_text(), "id,score,pred\n")
 
 
 if __name__ == "__main__":
